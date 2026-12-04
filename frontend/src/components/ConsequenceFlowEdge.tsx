@@ -15,6 +15,13 @@ export interface ConsequenceEdgeData extends Record<string, unknown> {
 
 export type ConsequenceFlowEdgeType = Edge<ConsequenceEdgeData, 'consequence'>;
 
+const STATUS_DISPLAY: Record<CommitmentStatus, string> = {
+  PENDING: 'Waiting',
+  TRIGGERED: 'Bounty Open',
+  EXECUTED: 'Paid & Settled',
+  CANCELLED: 'Cancelled',
+};
+
 export function ConsequenceFlowEdge({
   id,
   sourceX,
@@ -36,32 +43,45 @@ export function ConsequenceFlowEdge({
 
   const status = data?.dominantStatus;
 
-  let stroke = '#475569';
+  let stroke = '#94A3B8';
   let strokeWidth = 1.75;
   let glowFilter = 'none';
-  let textColor = 'text-slate-400';
-  let borderColor = 'border-slate-800';
+  let textColor = 'text-slate-600';
+  let borderColor = 'border-slate-200';
+  let labelBg = 'bg-white';
+  let strokeDasharray: string | undefined;
   let animated = false;
 
   if (status === 'TRIGGERED') {
-    stroke = '#F59E0B';
+    stroke = '#D97706';
     strokeWidth = 2.5;
-    glowFilter = 'drop-shadow(0 0 8px rgba(245, 158, 11, 0.55))';
-    textColor = 'text-amber-300';
-    borderColor = 'border-amber-500/40';
+    glowFilter = 'drop-shadow(0 0 6px rgba(217, 119, 6, 0.3))';
+    textColor = 'text-amber-800';
+    borderColor = 'border-amber-300';
+    labelBg = 'bg-amber-50';
     animated = true;
   } else if (status === 'EXECUTED') {
-    stroke = '#10B981';
+    stroke = '#16A34A';
     strokeWidth = 2.5;
-    glowFilter = 'drop-shadow(0 0 8px rgba(16, 185, 129, 0.5))';
-    textColor = 'text-emerald-300';
-    borderColor = 'border-emerald-500/40';
+    glowFilter = 'drop-shadow(0 0 6px rgba(22, 163, 74, 0.25))';
+    textColor = 'text-emerald-800';
+    borderColor = 'border-emerald-300';
+    labelBg = 'bg-emerald-50';
   } else if (status === 'PENDING') {
-    stroke = '#38BDF8';
+    stroke = '#EAB308';
     strokeWidth = 2;
-    glowFilter = 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.25))';
-    textColor = 'text-sky-300';
-    borderColor = 'border-sky-500/30';
+    glowFilter = 'none';
+    textColor = 'text-yellow-800';
+    borderColor = 'border-yellow-300';
+    labelBg = 'bg-yellow-50';
+  } else if (status === 'CANCELLED') {
+    stroke = '#DC2626';
+    strokeWidth = 1.75;
+    strokeDasharray = '5 4';
+    glowFilter = 'none';
+    textColor = 'text-red-800';
+    borderColor = 'border-red-300';
+    labelBg = 'bg-red-50';
   }
 
   return (
@@ -73,6 +93,7 @@ export function ConsequenceFlowEdge({
         style={{
           stroke,
           strokeWidth,
+          strokeDasharray,
           filter: glowFilter,
         }}
       />
@@ -83,9 +104,11 @@ export function ConsequenceFlowEdge({
             transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             pointerEvents: 'all',
           }}
-          className={`px-2.5 py-1 rounded bg-[#0F172A]/95 border ${borderColor} text-[11px] font-mono tabular-nums ${textColor} whitespace-nowrap`}
+          className={`px-2.5 py-1 rounded ${labelBg} border ${borderColor} shadow-xs text-[11px] font-medium tabular-nums ${textColor} whitespace-nowrap`}
         >
-          {data?.bountySummary ? `${data.bountySummary} · ${status}` : data?.label ?? 'Depends on'}
+          {data?.bountySummary && status
+            ? `${data.bountySummary} · ${STATUS_DISPLAY[status]}`
+            : data?.label ?? 'Depends on'}
         </div>
       </EdgeLabelRenderer>
     </>

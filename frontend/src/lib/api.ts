@@ -6,8 +6,10 @@ import type {
   WebhookLog,
 } from '../types/protocol';
 
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(`${API_BASE}${url}`, {
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers ?? {}),
@@ -88,7 +90,7 @@ export function createCommitment(input: {
   targetRepoId: string;
   triggerEventName: TriggerEventName;
   actionHook: ActionHookType;
-  bountyAmountEth: string;
+  bountyAmountUsd: string;
   parentCommitmentId?: number;
   authorizedMaintainer?: string;
   signalMessage?: string;

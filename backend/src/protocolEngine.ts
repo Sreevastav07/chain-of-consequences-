@@ -6,8 +6,6 @@ import {
   verifyTypedData,
   keccak256,
   toUtf8Bytes,
-  parseEther,
-  formatEther,
   isAddress,
 } from 'ethers';
 import type {
@@ -23,7 +21,7 @@ import type {
   TriggerEventName,
   WebhookEventType,
   WebhookLog,
-} from '../src/types/protocol.ts';
+} from './types.ts';
 
 const RELEASE_ATTESTATION_TYPES = {
   ReleaseAttestation: [
@@ -52,6 +50,20 @@ function computeRepoHash(canonicalId: string): string {
 
 function computeEventHash(eventName: TriggerEventName): string {
   return keccak256(toUtf8Bytes(eventName));
+}
+
+function parseUsdToCents(raw: string): bigint {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0 || num > 1_000_000) {
+    throw new Error('Amount must be a valid non-negative USD value ($0 to $1,000,000).');
+  }
+  return BigInt(Math.round(num * 100));
+}
+
+function formatCentsToUsd(cents: bigint): string {
+  const whole = cents / 100n;
+  const frac = cents % 100n;
+  return `${whole.toString()}.${frac.toString().padStart(2, '0')}`;
 }
 
 function deterministicAddress(label: string): string {
@@ -120,23 +132,23 @@ export class ProtocolEngine {
   }
 
   public getSnapshot(): ProtocolStateSnapshot {
-    let lockedWei = 0n;
-    let releasedWei = 0n;
+    let lockedCents = 0n;
+    let releasedCents = 0n;
 
     for (const c of this.commitments) {
-      const amt = BigInt(c.bountyAmountWei);
+      const amt = BigInt(c.bountyAmountCents);
       if (c.status === 'PENDING' || c.status === 'TRIGGERED') {
-        lockedWei += amt;
+        lockedCents += amt;
       } else if (c.status === 'EXECUTED') {
-        releasedWei += amt;
+        releasedCents += amt;
       }
     }
 
     return {
       currentPhase: this.currentPhase,
       contracts: { ...this.contracts },
-      totalEscrowLockedEth: formatEther(lockedWei),
-      totalEscrowReleasedEth: formatEther(releasedWei),
+      totalEscrowLockedUsd: formatCentsToUsd(lockedCents),
+      totalEscrowReleasedUsd: formatCentsToUsd(releasedCents),
       repositories: structuredClone(this.repositories),
       edges: structuredClone(this.edges),
       commitments: structuredClone(this.commitments),
@@ -174,7 +186,7 @@ export class ProtocolEngine {
       description: 'Core cryptographic & serialization primitive depended on across the ecosystem.',
       authorizedMaintainer: libAMaintainer.address,
       streamStatus: 'ACTIVE',
-      monthlyGrantEth: '1.25',
+      monthlyGrantUsd: '2500.00',
       position: { x: 60, y: 160 },
       lastReleaseTag: 'v1.9.4',
     };
@@ -188,7 +200,7 @@ export class ProtocolEngine {
       description: 'API gateway consuming Library A. Funds migration bounties on critical upstream releases.',
       authorizedMaintainer: projBMaintainer.address,
       streamStatus: 'ACTIVE',
-      monthlyGrantEth: '0.80',
+      monthlyGrantUsd: '1600.00',
       position: { x: 430, y: 160 },
       lastReleaseTag: 'v3.2.0',
     };
@@ -202,7 +214,7 @@ export class ProtocolEngine {
       description: 'Settlement indexer downstream of Project B. Automates chained domino rules.',
       authorizedMaintainer: projCMaintainer.address,
       streamStatus: 'ACTIVE',
-      monthlyGrantEth: '0.45',
+      monthlyGrantUsd: '900.00',
       position: { x: 800, y: 160 },
       lastReleaseTag: 'v2.4.1',
     };
@@ -252,7 +264,7 @@ export class ProtocolEngine {
       targetRepoId: 'repo-proj-b',
       triggerEventName: 'CRITICAL_RELEASE',
       actionHook: 'RELEASE_BOUNTY',
-      bountyAmountEth: '0.5',
+      bountyAmountUsd: '1500.00',
       parentCommitmentId: 0,
     });
 
@@ -261,7 +273,7 @@ export class ProtocolEngine {
       targetRepoId: 'repo-proj-c',
       triggerEventName: 'COMMITMENT_SETTLED',
       actionHook: 'RELEASE_BOUNTY',
-      bountyAmountEth: '0.2',
+      bountyAmountUsd: '600.00',
       parentCommitmentId: c1.id,
     });
   }
@@ -311,7 +323,7 @@ export class ProtocolEngine {
       description: input.description?.trim() || 'Custom ecosystem repository registered in DependencyRegistry.',
       authorizedMaintainer: finalMaintainer,
       streamStatus: 'ACTIVE',
-      monthlyGrantEth: '0.35',
+      monthlyGrantUsd: '750.00',
       position: { x: 60 + col * 370, y: 160 + row * 220 },
       lastReleaseTag: 'v1.0.0',
     };
@@ -390,7 +402,7 @@ export class ProtocolEngine {
     targetRepoId: string;
     triggerEventName: TriggerEventName;
     actionHook: ActionHookType;
-    bountyAmountEth: string;
+    bountyAmountUsd: string;
     parentCommitmentId?: number;
     authorizedMaintainer?: string;
     creator?: string;
@@ -402,12 +414,9 @@ export class ProtocolEngine {
       throw new Error('Source and target repositories must be registered.');
     }
 
-    const numericBounty = Number(input.bountyAmountEth);
-    if (!Number.isFinite(numericBounty) || numericBounty < 0 || numericBounty > 1000) {
-      throw new Error('Bounty amount must be a valid non-negative ETH value (0 to 1000).');
-    }
-    if (input.actionHook === 'RELEASE_BOUNTY' && numericBounty <= 0) {
-      throw new Error('RELEASE_BOUNTY commitments require a positive ETH escrow deposit.');
+    const bountyCents = parseUsdToCents(input.bountyAmountUsd);
+    if (input.actionHook === 'RELEASE_BOUNTY' && bountyCents <= 0n) {
+      throw new Error('Migration bounty rules require a positive USD escrow deposit.');
     }
 
     const parentId = Number(input.parentCommitmentId ?? 0);
@@ -437,8 +446,8 @@ export class ProtocolEngine {
       }
     }
 
-    const bountyWei = parseEther(numericBounty.toString());
     const id = this.nextCommitmentId++;
+    const formattedUsd = formatCentsToUsd(bountyCents);
     const commitment: Commitment = {
       id,
       sourceRepoId: sourceRepo.id,
@@ -450,8 +459,8 @@ export class ProtocolEngine {
       actionHook: input.actionHook,
       creator,
       authorizedMaintainer: maintainer,
-      bountyAmountEth: formatEther(bountyWei),
-      bountyAmountWei: bountyWei.toString(),
+      bountyAmountUsd: formattedUsd,
+      bountyAmountCents: bountyCents.toString(),
       parentCommitmentId: parentId,
       status: 'PENDING',
       nonce: 0,
@@ -465,13 +474,13 @@ export class ProtocolEngine {
       eventName: 'CommitmentCreated',
       contractName: 'CommitmentEngine',
       commitmentId: id,
-      details: `Commitment #${id}: ${targetRepo.displayName} watches ${sourceRepo.displayName} (${input.triggerEventName}) · ${commitment.bountyAmountEth} ETH locked`,
+      details: `Commitment #${id}: ${targetRepo.displayName} watches ${sourceRepo.displayName} (${input.triggerEventName}) · $${commitment.bountyAmountUsd} USD locked`,
       args: {
         id,
         sourceNodeHash: commitment.sourceNodeHash,
         targetRepoHash: commitment.targetRepoHash,
         triggerEventType: commitment.triggerEventType,
-        bountyAmountEth: commitment.bountyAmountEth,
+        bountyAmountUsd: commitment.bountyAmountUsd,
         parentCommitmentId: parentId,
       },
     });
@@ -497,11 +506,11 @@ export class ProtocolEngine {
       eventName: 'CommitmentCancelled',
       contractName: 'EscrowVault',
       commitmentId: commitment.id,
-      details: `Commitment #${commitment.id} cancelled; ${commitment.bountyAmountEth} ETH refunded to creator`,
+      details: `Commitment #${commitment.id} cancelled; $${commitment.bountyAmountUsd} USD refunded to creator`,
       args: {
         id: commitment.id,
         creator: commitment.creator,
-        refundedEth: commitment.bountyAmountEth,
+        refundedUsd: commitment.bountyAmountUsd,
       },
     });
     return commitment;
@@ -898,7 +907,7 @@ export class ProtocolEngine {
       eventName: 'BountyActivated',
       contractName: 'CommitmentEngine',
       commitmentId: commitment.id,
-      details: `Commitment #${commitment.id} transitioned PENDING -> TRIGGERED (${releaseTag}); ${commitment.bountyAmountEth} ETH bounty live`,
+      details: `Commitment #${commitment.id} transitioned PENDING -> TRIGGERED (${releaseTag}); $${commitment.bountyAmountUsd} USD bounty live`,
       args: {
         id: commitment.id,
         releaseTag,
@@ -1007,7 +1016,7 @@ export class ProtocolEngine {
         eventName: 'StreamPaused',
         contractName: 'EscrowVault',
         commitmentId: commitment.id,
-        details: `Paused recurring grant stream (${targetRepo.monthlyGrantEth} ETH/mo) for ${targetRepo.displayName}`,
+        details: `Paused recurring grant stream ($${targetRepo.monthlyGrantUsd}/mo) for ${targetRepo.displayName}`,
         args: {
           id: commitment.id,
           targetRepoHash: commitment.targetRepoHash,
@@ -1030,11 +1039,11 @@ export class ProtocolEngine {
       eventName: 'ConsequenceExecuted',
       contractName: 'CommitmentEngine',
       commitmentId: commitment.id,
-      details: `PR #${prNumber} verified; ${commitment.bountyAmountEth} ETH released from EscrowVault to ${contributor.slice(0, 10)}...`,
+      details: `PR #${prNumber} verified; $${commitment.bountyAmountUsd} USD released from EscrowVault to ${contributor.slice(0, 10)}...`,
       args: {
         id: commitment.id,
         contributor,
-        bountyAmountEth: commitment.bountyAmountEth,
+        bountyAmountUsd: commitment.bountyAmountUsd,
         actionHook: commitment.actionHook,
       },
     });

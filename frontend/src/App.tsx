@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldAlert, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Play, ShieldAlert, X } from 'lucide-react';
 import { EcosystemGraphView } from './components/EcosystemGraphView';
 import { InspectorView } from './components/InspectorView';
-import { KidsGuideView } from './components/KidsGuideView';
 import { RuleBuilderView } from './components/RuleBuilderView';
 import { SolidityContractsView } from './components/SolidityContractsView';
 import {
@@ -23,7 +22,7 @@ import type {
   WebhookEventType,
 } from './types/protocol';
 
-type WorkspaceView = 'graph' | 'builder' | 'inspector' | 'contracts' | 'guide';
+type WorkspaceView = 'graph' | 'builder' | 'inspector' | 'contracts';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('graph');
@@ -40,7 +39,7 @@ export default function App() {
     } catch (err) {
       setBanner({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to connect to protocol server.',
+        message: err instanceof Error ? err.message : 'Unable to connect to the TrustChain server.',
       });
     } finally {
       setLoading(false);
@@ -60,7 +59,7 @@ export default function App() {
     } catch (err) {
       setBanner({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Phase transition failed.',
+        message: err instanceof Error ? err.message : 'Could not advance walkthrough step.',
       });
     } finally {
       setBusy(false);
@@ -73,6 +72,10 @@ export default function App() {
     try {
       const next = await resetProtocolDemo(phase);
       setSnapshot(next);
+      setBanner({
+        kind: 'info',
+        message: 'Workspace reset to initial funded commitments ($1,500.00 and $600.00 in escrow).',
+      });
     } catch (err) {
       setBanner({
         kind: 'error',
@@ -93,7 +96,10 @@ export default function App() {
         releaseTag,
       });
       setSnapshot(res.snapshot);
-      setBanner({ kind: 'info', message: res.log.summary });
+      setBanner({
+        kind: 'info',
+        message: `Critical release ${releaseTag} verified — matching downstream bounties are now open.`,
+      });
     } catch (err) {
       const e = err as Error & { snapshot?: ProtocolStateSnapshot };
       if (e.snapshot) setSnapshot(e.snapshot);
@@ -134,7 +140,7 @@ export default function App() {
       setSnapshot(res.snapshot);
       setBanner({
         kind: 'info',
-        message: `Verified maintainer EIP-712 PR approval for Commitment #${commitmentId} and updated downstream chain.`,
+        message: `Pull request approved for Rule #${commitmentId}. Escrow released and downstream chain updated.`,
       });
     } catch (err) {
       setBanner({
@@ -152,7 +158,7 @@ export default function App() {
     targetRepoId: string;
     triggerEventName: TriggerEventName;
     actionHook: ActionHookType;
-    bountyAmountEth: string;
+    bountyAmountUsd: string;
     parentCommitmentId?: number;
     authorizedMaintainer?: string;
     signalMessage?: string;
@@ -164,12 +170,12 @@ export default function App() {
       setSnapshot(res.snapshot);
       setBanner({
         kind: 'info',
-        message: 'Commitment created and funds locked in EscrowVault.',
+        message: 'New rule created and funds safely locked in EscrowVault.',
       });
     } catch (err) {
       setBanner({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to create commitment.',
+        message: err instanceof Error ? err.message : 'Unable to create rule.',
       });
     } finally {
       setBusy(false);
@@ -184,12 +190,12 @@ export default function App() {
       setSnapshot(res.snapshot);
       setBanner({
         kind: 'info',
-        message: `Commitment #${commitmentId} cancelled and escrow refunded.`,
+        message: `Rule #${commitmentId} cancelled and locked USD refunded.`,
       });
     } catch (err) {
       setBanner({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to cancel commitment.',
+        message: err instanceof Error ? err.message : 'Unable to cancel rule.',
       });
     } finally {
       setBusy(false);
@@ -209,12 +215,12 @@ export default function App() {
       setSnapshot(res.snapshot);
       setBanner({
         kind: 'info',
-        message: `Registered ${input.displayName} in DependencyRegistry.`,
+        message: `Added ${input.displayName} to the dependency graph.`,
       });
     } catch (err) {
       setBanner({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to register repository.',
+        message: err instanceof Error ? err.message : 'Unable to add repository.',
       });
     } finally {
       setBusy(false);
@@ -227,7 +233,7 @@ export default function App() {
     try {
       const res = await linkRepositories(input);
       setSnapshot(res.snapshot);
-      setBanner({ kind: 'info', message: 'Linked dependency edge in DAG.' });
+      setBanner({ kind: 'info', message: 'Connected dependency link on the graph.' });
     } catch (err) {
       setBanner({
         kind: 'error',
@@ -238,32 +244,32 @@ export default function App() {
     }
   };
 
+  const hasPendingRoot = snapshot?.commitments.some((c) => c.status === 'PENDING' && c.parentCommitmentId === 0);
   const primaryUpstreamId = snapshot?.repositories[0]?.id ?? 'repo-lib-a';
 
   return (
-    <div className="h-screen flex flex-col bg-[#0B1120] text-slate-100 overflow-hidden">
+    <div className="h-screen flex flex-col bg-white text-slate-900 overflow-hidden">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="h-14 shrink-0 px-6 border-b border-slate-800/90 bg-[#0F172A] flex items-center justify-between gap-8">
+      <header className="h-14 shrink-0 px-6 border-b border-slate-200 bg-white flex items-center justify-between gap-8">
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             setActiveView('graph');
           }}
-          className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           style={{ fontFamily: 'var(--font-display)' }}
         >
-          Chain of Consequences
+          TrustChain
         </a>
 
         <nav className="flex items-center gap-6 text-sm font-medium overflow-x-auto">
           {(
             [
-              { id: 'graph', label: 'Ecosystem Graph' },
+              { id: 'graph', label: 'Ecosystem' },
               { id: 'builder', label: 'Rule Builder' },
-              { id: 'inspector', label: 'Inspector' },
-              { id: 'contracts', label: 'Solidity' },
-              { id: 'guide', label: "Kid's Guide" },
+              { id: 'inspector', label: 'Activity' },
+              { id: 'contracts', label: 'Contracts' },
             ] as const
           ).map((item) => {
             const active = activeView === item.id;
@@ -274,8 +280,8 @@ export default function App() {
                 onClick={() => setActiveView(item.id)}
                 className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'border-sky-400 text-slate-100'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                    ? 'border-emerald-600 text-slate-900'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {item.label}
@@ -288,11 +294,28 @@ export default function App() {
           <button
             type="button"
             disabled={busy || !snapshot}
-            onClick={() => void handleSimulateRelease(primaryUpstreamId, 'v2.0.0-security')}
-            className="py-2 px-4 rounded-lg bg-sky-400 hover:bg-sky-300 disabled:opacity-50 text-slate-950 text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() =>
+              hasPendingRoot
+                ? void handleSimulateRelease(primaryUpstreamId, 'v2.0.0-security')
+                : void handleRunPhase(5)
+            }
+            className={`py-2 px-4 rounded-lg disabled:opacity-50 text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+              hasPendingRoot
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+            }`}
           >
-            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-            <span>Simulate Critical Release</span>
+            {hasPendingRoot ? (
+              <>
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>Simulate Release</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 shrink-0" />
+                <span>Replay Cascade</span>
+              </>
+            )}
           </button>
         </div>
       </header>
@@ -302,15 +325,23 @@ export default function App() {
         <div
           className={`px-6 py-2.5 border-b text-xs flex items-center justify-between gap-4 shrink-0 ${
             banner.kind === 'error'
-              ? 'bg-rose-950/60 border-rose-800/70 text-rose-200'
-              : 'bg-sky-950/50 border-sky-800/70 text-sky-200'
+              ? 'bg-red-50 border-red-200 text-red-900'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
           }`}
         >
-          <span>{banner.message}</span>
+          <div className="flex items-center gap-2">
+            {banner.kind === 'error' ? (
+              <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            )}
+            <span>{banner.message}</span>
+          </div>
           <button
             type="button"
             onClick={() => setBanner(null)}
-            className="p-0.5 hover:opacity-80 cursor-pointer shrink-0"
+            className="p-0.5 hover:opacity-75 cursor-pointer shrink-0"
+            aria-label="Dismiss notification"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -319,10 +350,10 @@ export default function App() {
 
       {/* Main Content Viewport */}
       {loading || !snapshot ? (
-        <div className="flex-1 flex items-center justify-center p-6">
+        <div className="flex-1 flex items-center justify-center p-6 bg-white">
           <div className="w-full max-w-md space-y-3">
-            <div className="h-4 w-48 bg-slate-800 rounded animate-pulse" />
-            <div className="h-24 w-full bg-slate-900 border border-slate-800 rounded-xl animate-pulse" />
+            <div className="h-4 w-48 bg-slate-200 rounded animate-pulse" />
+            <div className="h-24 w-full bg-slate-50 border border-slate-200 rounded-xl animate-pulse" />
           </div>
         </div>
       ) : (
@@ -338,6 +369,7 @@ export default function App() {
               onApprovePr={handleApprovePr}
               onCancelCommitment={handleCancelCommitment}
               onOpenRuleBuilder={() => setActiveView('builder')}
+              onOpenActivity={() => setActiveView('inspector')}
               onRegisterRepository={handleRegisterRepository}
             />
           )}
@@ -362,8 +394,6 @@ export default function App() {
           )}
 
           {activeView === 'contracts' && <SolidityContractsView />}
-
-          {activeView === 'guide' && <KidsGuideView />}
         </main>
       )}
     </div>

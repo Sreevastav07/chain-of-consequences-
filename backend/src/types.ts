@@ -11,14 +11,14 @@ export type WebhookEventType = 'release' | 'security_advisory' | 'pull_request';
 
 export interface RepositoryNode {
   id: string;
-  canonicalId: string; // e.g., "github.com/org/library-a"
-  repoHash: string; // bytes32 keccak256
+  canonicalId: string;
+  repoHash: string;
   displayName: string;
   role: 'UPSTREAM' | 'DOWNSTREAM';
   description: string;
   authorizedMaintainer: string;
   streamStatus: 'ACTIVE' | 'PAUSED';
-  monthlyGrantEth: string;
+  monthlyGrantUsd: string;
   position: { x: number; y: number };
   lastReleaseTag?: string;
 }
@@ -34,16 +34,16 @@ export interface Commitment {
   id: number;
   sourceRepoId: string;
   targetRepoId: string;
-  sourceNodeHash: string; // bytes32
-  targetRepoHash: string; // bytes32
+  sourceNodeHash: string;
+  targetRepoHash: string;
   triggerEventName: TriggerEventName;
-  triggerEventType: string; // bytes32 keccak256
+  triggerEventType: string;
   actionHook: ActionHookType;
   creator: string;
   authorizedMaintainer: string;
-  bountyAmountEth: string;
-  bountyAmountWei: string;
-  parentCommitmentId: number; // 0 if root, >0 if chained
+  bountyAmountUsd: string;
+  bountyAmountCents: string;
+  parentCommitmentId: number;
   status: CommitmentStatus;
   nonce: number;
   createdAt: string;
@@ -123,10 +123,10 @@ export interface ContractAddresses {
 }
 
 export interface ProtocolStateSnapshot {
-  currentPhase: number; // 0..5
+  currentPhase: number;
   contracts: ContractAddresses;
-  totalEscrowLockedEth: string;
-  totalEscrowReleasedEth: string;
+  totalEscrowLockedUsd: string;
+  totalEscrowReleasedUsd: string;
   repositories: RepositoryNode[];
   edges: DependencyEdge[];
   commitments: Commitment[];

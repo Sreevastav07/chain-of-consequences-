@@ -6,14 +6,28 @@
     --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-sans: 'DM Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Semantic Surface & Text Tokens (White Light Theme) */
+    --bg-canvas: #ffffff;
+    --bg-surface: #f8fafc;
+    --bg-card: #ffffff;
+    --border-subtle: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+
+    /* Semantic State & Action Tokens (Green, Yellow/Amber, Red) */
+    --color-success: #16a34a;
+    --color-caution: #eab308;
+    --color-warning: #d97706;
+    --color-danger: #dc2626;
   }
 
   html,
   body,
   #root {
     height: 100%;
-    background-color: #0b1120;
-    color: #f1f5f9;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -60,25 +74,25 @@
   }
 }
 
-/* React Flow Dark Workbench Overrides */
+/* React Flow White Workbench Overrides */
 .react-flow__controls {
-  background: #111827 !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
   border-radius: 8px !important;
-  box-shadow: none !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
   overflow: hidden;
 }
 
 .react-flow__controls-button {
-  background: #111827 !important;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
-  color: #cbd5e1 !important;
-  fill: #cbd5e1 !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+  fill: #334155 !important;
 }
 
 .react-flow__controls-button:hover {
-  background: #1e293b !important;
-  color: #f8fafc !important;
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
 }
 
 .react-flow__controls-button:last-child {
