@@ -7,8 +7,10 @@ import {
   Link2,
   Plus,
   Search,
+  Wallet,
   XCircle,
 } from 'lucide-react';
+import { shortenWalletAddress } from '../lib/escrowWallet';
 import { formatUsd } from '../lib/format';
 import {
   ACTION_LABELS,
@@ -39,6 +41,7 @@ interface RuleBuilderViewProps {
   onLinkRepositories: (input: { sourceRepoId: string; targetRepoId: string }) => Promise<void>;
   onApprovePr: (commitmentId: number) => Promise<void>;
   onCancelCommitment: (commitmentId: number) => Promise<void>;
+  onOpenWalletModal: () => void;
 }
 
 export function RuleBuilderView({
@@ -48,6 +51,7 @@ export function RuleBuilderView({
   onLinkRepositories,
   onApprovePr,
   onCancelCommitment,
+  onOpenWalletModal,
 }: RuleBuilderViewProps) {
   const defaultSource = snapshot.repositories[0]?.id ?? '';
   const defaultTarget = snapshot.repositories[1]?.id ?? snapshot.repositories[0]?.id ?? '';
@@ -258,9 +262,22 @@ export function RuleBuilderView({
                   </div>
 
                   <div>
-                    <label htmlFor="rule-maintainer-wallet" className="block text-slate-700 font-medium mb-1">
-                      Maintainer Wallet (Optional)
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label htmlFor="rule-maintainer-wallet" className="text-slate-700 font-medium">
+                        Maintainer Wallet (Optional)
+                      </label>
+                      {snapshot.escrowWallet?.connected && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAuthorizedMaintainer(snapshot.escrowWallet?.address ?? '')
+                          }
+                          className="text-[11px] font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                        >
+                          Use connected
+                        </button>
+                      )}
+                    </div>
                     <input
                       id="rule-maintainer-wallet"
                       type="text"
@@ -270,6 +287,37 @@ export function RuleBuilderView({
                       className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 font-mono focus:outline-none focus:border-emerald-500"
                     />
                   </div>
+                </div>
+
+                {/* Connected Escrow Wallet Banner */}
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Wallet
+                      className={`w-4 h-4 shrink-0 ${
+                        snapshot.escrowWallet?.connected ? 'text-emerald-600' : 'text-slate-500'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-800 truncate">
+                        {snapshot.escrowWallet?.connected
+                          ? `Funding from ${shortenWalletAddress(snapshot.escrowWallet.address)}`
+                          : 'Funding from protocol sandbox treasury'}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        {snapshot.escrowWallet?.connected
+                          ? `Available wallet balance: ${formatUsd(snapshot.escrowWallet.availableBalanceUsd)}`
+                          : 'Connect an escrow wallet to fund rules directly.'}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenWalletModal}
+                    className="py-1 px-2.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {snapshot.escrowWallet?.connected ? 'Manage' : 'Connect'}
+                  </button>
                 </div>
 
                 {actionHook === 'EMIT_SIGNAL' && (

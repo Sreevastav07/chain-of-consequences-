@@ -1,11 +1,24 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, LogIn, LogOut, Play, ShieldAlert, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  LogIn,
+  LogOut,
+  Play,
+  ShieldAlert,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { EcosystemGraphView } from './components/EcosystemGraphView';
+import { EscrowWalletModal } from './components/EscrowWalletModal';
 import { useFirebaseAuth } from './firebase/FirebaseProvider';
 import { loadWorkspaceSnapshot, syncWorkspaceSnapshot } from './firebase/firestoreSync';
 import {
   cancelCommitment,
+  connectEscrowWallet,
   createCommitment,
+  depositEscrowWallet,
+  disconnectEscrowWallet,
   executeCommitmentPr,
   fetchProtocolState,
   linkRepositories,
@@ -15,6 +28,12 @@ import {
   runProtocolPhase,
   simulateWebhook,
 } from './lib/api';
+import {
+  shortenWalletAddress,
+  signWithBrowserWallet,
+  signWithLocalEscrowWallet,
+} from './lib/escrowWallet';
+import { formatUsd } from './lib/format';
 import type {
   ActionHookType,
   ProtocolStateSnapshot,
@@ -45,6 +64,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyCommitmentId, setBusyCommitmentId] = useState<number | null>(null);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [banner, setBanner] = useState<{ kind: 'error' | 'info'; message: string } | null>(null);
 
   const hydratedUidRef = useRef<string | null>(null);
@@ -267,12 +287,20 @@ export default function App() {
       setBanner(null);
       const prev = snapshotRef.current;
       try {
-        const res = await createCommitment(input);
+        const connectedCreator = prev?.escrowWallet?.connected
+          ? prev.escrowWallet.address
+          : undefined;
+        const res = await createCommitment({
+          ...input,
+          creator: connectedCreator,
+        });
         setSnapshot(res.snapshot);
         await persistSnapshot(res.snapshot, prev);
         setBanner({
           kind: 'info',
-          message: 'New rule created and funds safely locked in EscrowVault.',
+          message: connectedCreator
+            ? `New rule created and $${input.bountyAmountUsd} locked from ${shortenWalletAddress(connectedCreator)}.`
+            : 'New rule created and funds safely locked in EscrowVault.',
         });
       } catch (err) {
         setBanner({
@@ -285,6 +313,114 @@ export default function App() {
     },
     [persistSnapshot]
   );
+
+  const handleConnectBrowserWallet = useCallback(
+    async (initialDepositUsd: string) => {
+      setBusy(true);
+      setBanner(null);
+      const prev = snapshotRef.current;
+      try {
+        const challenge = await signWithBrowserWallet();
+        const res = await connectEscrowWallet({
+          ...challenge,
+          initialDepositUsd,
+        });
+        setSnapshot(res.snapshot);
+        await persistSnapshot(res.snapshot, prev);
+        setWalletModalOpen(false);
+        setBanner({
+          kind: 'info',
+          message: `Verified & connected browser escrow wallet ${shortenWalletAddress(res.wallet.address)} (${formatUsd(res.wallet.availableBalanceUsd)} available).`,
+        });
+      } catch (err) {
+        setBanner({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Unable to connect browser wallet.',
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSnapshot]
+  );
+
+  const handleConnectLocalSigner = useCallback(
+    async (initialDepositUsd: string) => {
+      setBusy(true);
+      setBanner(null);
+      const prev = snapshotRef.current;
+      try {
+        const challenge = await signWithLocalEscrowWallet();
+        const res = await connectEscrowWallet({
+          ...challenge,
+          initialDepositUsd,
+        });
+        setSnapshot(res.snapshot);
+        await persistSnapshot(res.snapshot, prev);
+        setWalletModalOpen(false);
+        setBanner({
+          kind: 'info',
+          message: `Connected verified escrow wallet ${shortenWalletAddress(res.wallet.address)} with ${formatUsd(res.wallet.availableBalanceUsd)} ready.`,
+        });
+      } catch (err) {
+        setBanner({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Unable to connect escrow wallet.',
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSnapshot]
+  );
+
+  const handleDepositFunds = useCallback(
+    async (amountUsd: string) => {
+      setBusy(true);
+      setBanner(null);
+      const prev = snapshotRef.current;
+      try {
+        const res = await depositEscrowWallet(amountUsd);
+        setSnapshot(res.snapshot);
+        await persistSnapshot(res.snapshot, prev);
+        setBanner({
+          kind: 'info',
+          message: `Deposited ${formatUsd(amountUsd)} into EscrowVault (available: ${formatUsd(res.wallet.availableBalanceUsd)}).`,
+        });
+      } catch (err) {
+        setBanner({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Unable to deposit USD funds.',
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSnapshot]
+  );
+
+  const handleDisconnectWallet = useCallback(async () => {
+    setBusy(true);
+    setBanner(null);
+    const prev = snapshotRef.current;
+    try {
+      const res = await disconnectEscrowWallet();
+      setSnapshot(res.snapshot);
+      await persistSnapshot(res.snapshot, prev);
+      setWalletModalOpen(false);
+      setBanner({
+        kind: 'info',
+        message: 'Escrow wallet disconnected.',
+      });
+    } catch (err) {
+      setBanner({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to disconnect escrow wallet.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [persistSnapshot]);
 
   const handleCancelCommitment = useCallback(
     async (commitmentId: number) => {
@@ -425,6 +561,37 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            disabled={!snapshot}
+            onClick={() => setWalletModalOpen(true)}
+            aria-label={
+              snapshot?.escrowWallet?.connected
+                ? `Manage connected escrow wallet ${snapshot.escrowWallet.address}`
+                : 'Connect escrow wallet'
+            }
+            className={`py-2 px-3 rounded-lg border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 transition-colors ${
+              snapshot?.escrowWallet?.connected
+                ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
+                : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+            }`}
+          >
+            <Wallet
+              className={`w-3.5 h-3.5 shrink-0 ${
+                snapshot?.escrowWallet?.connected ? 'text-emerald-600' : 'text-slate-600'
+              }`}
+              aria-hidden="true"
+            />
+            {snapshot?.escrowWallet?.connected ? (
+              <span className="font-mono tabular-nums">
+                {shortenWalletAddress(snapshot.escrowWallet.address)} ·{' '}
+                {formatUsd(snapshot.escrowWallet.availableBalanceUsd)}
+              </span>
+            ) : (
+              <span>Connect Wallet</span>
+            )}
+          </button>
+
           {authReady && (
             user ? (
               <button
@@ -540,6 +707,7 @@ export default function App() {
               onCancelCommitment={handleCancelCommitment}
               onOpenRuleBuilder={() => setActiveView('builder')}
               onOpenActivity={() => setActiveView('inspector')}
+              onOpenWalletModal={() => setWalletModalOpen(true)}
               onRegisterRepository={handleRegisterRepository}
             />
           )}
@@ -559,6 +727,7 @@ export default function App() {
                 onLinkRepositories={handleLinkRepositories}
                 onApprovePr={handleApprovePr}
                 onCancelCommitment={handleCancelCommitment}
+                onOpenWalletModal={() => setWalletModalOpen(true)}
               />
             )}
 
@@ -574,6 +743,18 @@ export default function App() {
           </Suspense>
         </main>
       )}
+
+      <EscrowWalletModal
+        open={walletModalOpen}
+        wallet={snapshot?.escrowWallet}
+        commitments={snapshot?.commitments ?? []}
+        busy={busy}
+        onClose={() => setWalletModalOpen(false)}
+        onConnectBrowserWallet={handleConnectBrowserWallet}
+        onConnectLocalSigner={handleConnectLocalSigner}
+        onDepositFunds={handleDepositFunds}
+        onDisconnectWallet={handleDisconnectWallet}
+      />
     </div>
   );
 }

@@ -283,6 +283,34 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidWalletConnection(data) {
+      return data.keys().hasAll([
+          'ownerId', 'connected', 'address', 'providerType', 'chainId',
+          'networkName', 'availableBalanceUsd', 'availableBalanceCents',
+          'verifiedSignature', 'verifiedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'connected', 'address', 'providerType', 'chainId',
+          'networkName', 'availableBalanceUsd', 'availableBalanceCents',
+          'verifiedSignature', 'verifiedAtIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.connected is bool
+        && isValidEthAddress(data.address)
+        && data.providerType is string && data.providerType.size() <= 32
+        && data.providerType in ['BROWSER_EIP1193', 'LOCAL_ESCROW_SIGNER']
+        && data.chainId is int && data.chainId > 0
+        && data.networkName is string && data.networkName.size() >= 1 && data.networkName.size() <= 48
+        && isValidUsd(data.availableBalanceUsd)
+        && data.availableBalanceCents is string && data.availableBalanceCents.size() >= 1 && data.availableBalanceCents.size() <= 20
+        && data.availableBalanceCents.matches('^[0-9]+$')
+        && data.verifiedSignature is string && data.verifiedSignature.size() <= 160
+        && data.verifiedAtIso is string && data.verifiedAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
@@ -466,6 +494,31 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow update: if false;
         allow delete: if isValidId(attId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /wallet/{walletDocId} {
+        allow get: if isValidId(walletDocId) && walletDocId == 'primary' && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(walletDocId)
+          && walletDocId == 'primary'
+          && isValidWalletConnection(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(walletDocId)
+          && walletDocId == 'primary'
+          && isValidWalletConnection(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'connected', 'address', 'providerType', 'chainId', 'networkName',
+            'availableBalanceUsd', 'availableBalanceCents', 'verifiedSignature',
+            'verifiedAtIso', 'updatedAt'
+          ]);
+        allow delete: if isValidId(walletDocId) && walletDocId == 'primary' && isWorkspaceOwner(workspaceId);
       }
     }
   }

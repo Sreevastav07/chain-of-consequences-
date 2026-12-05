@@ -3,7 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ProtocolEngine } from './protocolEngine.ts';
-import type { ActionHookType, TriggerEventName, WebhookEventType } from './types.ts';
+import type {
+  ActionHookType,
+  EscrowWalletProviderType,
+  TriggerEventName,
+  WebhookEventType,
+} from './types.ts';
 
 interface RawBodyRequest extends Request {
   rawBody?: string;
@@ -87,6 +92,60 @@ export function createProtocolApp() {
     }
   });
 
+  app.post('/api/wallet/connect', (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const address = typeof body.address === 'string' ? body.address : '';
+      const message = typeof body.message === 'string' ? body.message : '';
+      const signature = typeof body.signature === 'string' ? body.signature : '';
+      const providerType: EscrowWalletProviderType =
+        body.providerType === 'BROWSER_EIP1193' ? 'BROWSER_EIP1193' : 'LOCAL_ESCROW_SIGNER';
+      const chainId = typeof body.chainId === 'number' ? body.chainId : undefined;
+      const networkName = typeof body.networkName === 'string' ? body.networkName : undefined;
+      const initialDepositUsd =
+        typeof body.initialDepositUsd === 'string' || typeof body.initialDepositUsd === 'number'
+          ? String(body.initialDepositUsd)
+          : undefined;
+
+      const wallet = engine.connectEscrowWallet({
+        address,
+        message,
+        signature,
+        providerType,
+        chainId,
+        networkName,
+        initialDepositUsd,
+      });
+
+      res.status(200).json({ wallet, snapshot: engine.getSnapshot() });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to verify and connect escrow wallet',
+      });
+    }
+  });
+
+  app.post('/api/wallet/deposit', (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const amountUsd =
+        typeof body.amountUsd === 'string' || typeof body.amountUsd === 'number'
+          ? String(body.amountUsd)
+          : '0';
+      const wallet = engine.depositEscrowFunds(amountUsd);
+      res.status(200).json({ wallet, snapshot: engine.getSnapshot() });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to deposit USD into escrow wallet',
+      });
+    }
+  });
+
+  app.post('/api/wallet/disconnect', (_req: Request, res: Response) => {
+    engine.disconnectEscrowWallet();
+    res.status(200).json({ ok: true, snapshot: engine.getSnapshot() });
+  });
+
   app.post('/api/protocol/repositories', (req: Request, res: Response) => {
     try {
       const body = req.body as Record<string, unknown>;
@@ -145,6 +204,7 @@ export function createProtocolApp() {
           : Number(body.parentCommitmentId ?? 0);
       const authorizedMaintainer =
         typeof body.authorizedMaintainer === 'string' ? body.authorizedMaintainer : undefined;
+      const creator = typeof body.creator === 'string' ? body.creator : undefined;
       const signalMessage =
         typeof body.signalMessage === 'string' ? body.signalMessage : undefined;
 
@@ -165,6 +225,7 @@ export function createProtocolApp() {
         bountyAmountUsd,
         parentCommitmentId: Number.isFinite(parentCommitmentId) ? parentCommitmentId : 0,
         authorizedMaintainer,
+        creator,
         signalMessage,
       });
 

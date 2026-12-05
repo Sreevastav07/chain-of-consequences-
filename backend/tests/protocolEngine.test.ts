@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { verifyTypedData } from 'ethers';
+import { Wallet, verifyTypedData } from 'ethers';
 import { ProtocolEngine } from '../src/protocolEngine.ts';
 
 test('ProtocolEngine initializes default USD escrow totals and DAG nodes', () => {
@@ -13,6 +13,7 @@ test('ProtocolEngine initializes default USD escrow totals and DAG nodes', () =>
   assert.equal(snap.commitments.length, 2);
   assert.equal(snap.totalEscrowLockedUsd, '2100.00');
   assert.equal(snap.totalEscrowReleasedUsd, '0.00');
+  assert.equal(snap.escrowWallet, null);
 });
 
 test('ProtocolEngine prevents self-links and dependency DAG cycles', () => {
@@ -115,4 +116,66 @@ test('ProtocolEngine refunds cancelled PENDING commitment and restores snapshots
   const restored = engine.restoreSnapshot(saved);
   assert.equal(restored.commitments.length, 3);
   assert.equal(restored.totalEscrowLockedUsd, '2100.00');
+});
+
+test('ProtocolEngine verifies EIP-191 escrow wallet signature, deducts on rule creation, and refunds on cancel', async () => {
+  const engine = new ProtocolEngine();
+  const signer = Wallet.createRandom();
+  const otherWallet = Wallet.createRandom();
+
+  const message = `TrustChain Escrow Wallet Verification\nAddress: ${signer.address}`;
+  const validSig = await signer.signMessage(message);
+  const forgedSig = await otherWallet.signMessage(message);
+
+  assert.throws(
+    () =>
+      engine.connectEscrowWallet({
+        address: signer.address,
+        message,
+        signature: forgedSig,
+        providerType: 'LOCAL_ESCROW_SIGNER',
+        initialDepositUsd: '1000.00',
+      }),
+    /verification failed/i
+  );
+
+  const connected = engine.connectEscrowWallet({
+    address: signer.address,
+    message,
+    signature: validSig,
+    providerType: 'LOCAL_ESCROW_SIGNER',
+    chainId: 11155111,
+    networkName: 'Sepolia Testnet',
+    initialDepositUsd: '1000.00',
+  });
+  assert.equal(connected.connected, true);
+  assert.equal(connected.availableBalanceUsd, '1000.00');
+
+  const toppedUp = engine.depositEscrowFunds('500.00');
+  assert.equal(toppedUp.availableBalanceUsd, '1500.00');
+
+  assert.throws(
+    () =>
+      engine.createCommitment({
+        sourceRepoId: 'repo-lib-a',
+        targetRepoId: 'repo-proj-b',
+        triggerEventName: 'CRITICAL_RELEASE',
+        actionHook: 'RELEASE_BOUNTY',
+        bountyAmountUsd: '2000.00',
+      }),
+    /insufficient connected escrow wallet balance/i
+  );
+
+  const created = engine.createCommitment({
+    sourceRepoId: 'repo-lib-a',
+    targetRepoId: 'repo-proj-b',
+    triggerEventName: 'CRITICAL_RELEASE',
+    actionHook: 'RELEASE_BOUNTY',
+    bountyAmountUsd: '400.00',
+  });
+  assert.equal(created.creator.toLowerCase(), signer.address.toLowerCase());
+  assert.equal(engine.getSnapshot().escrowWallet?.availableBalanceUsd, '1100.00');
+
+  engine.cancelCommitment(created.id);
+  assert.equal(engine.getSnapshot().escrowWallet?.availableBalanceUsd, '1500.00');
 });

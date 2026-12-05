@@ -16,6 +16,7 @@ import type {
   AttestationRecord,
   Commitment,
   DependencyEdge,
+  EscrowWalletState,
   ProtocolEventLog,
   ProtocolStateSnapshot,
   RepositoryNode,
@@ -166,7 +167,41 @@ export async function loadWorkspaceSnapshot(uid: string): Promise<ProtocolStateS
     }
   };
 
-  const [repoDocs, edgeDocs, commitmentDocs, eventDocs, webhookDocs, attestationDocs] =
+  const readWalletDoc = async (): Promise<EscrowWalletState | null> => {
+    const walletPath = `${workspacePath}/wallet/primary`;
+    try {
+      const walletSnap = await getDoc(doc(db, 'workspaces', uid, 'wallet', 'primary'));
+      if (!walletSnap.exists()) return null;
+      const w = walletSnap.data();
+      const address = sanitizeEthAddress(w.address);
+      if (!w.connected || address === ZERO_ADDRESS) return null;
+      const availableBalanceUsd = sanitizeUsdString(w.availableBalanceUsd);
+      const availableBalanceCents =
+        typeof w.availableBalanceCents === 'string' && /^[0-9]+$/.test(w.availableBalanceCents)
+          ? w.availableBalanceCents.slice(0, 20)
+          : '0';
+      return {
+        connected: true,
+        address,
+        providerType:
+          w.providerType === 'BROWSER_EIP1193' ? 'BROWSER_EIP1193' : 'LOCAL_ESCROW_SIGNER',
+        chainId: sanitizeInt(w.chainId, 1, contractsFallbackChainId(workspaceData)),
+        networkName: clampString(w.networkName, 48, 'Sepolia Testnet') || 'Sepolia Testnet',
+        availableBalanceUsd,
+        availableBalanceCents,
+        verifiedSignature: clampString(w.verifiedSignature, 160, ''),
+        verifiedAt: clampString(w.verifiedAtIso, 40, new Date().toISOString()),
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, walletPath);
+    }
+  };
+
+  function contractsFallbackChainId(ws: Record<string, unknown> | undefined): number {
+    return sanitizeInt(ws?.chainId, 1, 11155111);
+  }
+
+  const [repoDocs, edgeDocs, commitmentDocs, eventDocs, webhookDocs, attestationDocs, escrowWallet] =
     await Promise.all([
       readSubcollection('repositories'),
       readSubcollection('edges'),
@@ -174,6 +209,7 @@ export async function loadWorkspaceSnapshot(uid: string): Promise<ProtocolStateS
       readSubcollection('eventLogs'),
       readSubcollection('webhookLogs'),
       readSubcollection('attestations'),
+      readWalletDoc(),
     ]);
 
   const contracts = {
@@ -300,6 +336,7 @@ export async function loadWorkspaceSnapshot(uid: string): Promise<ProtocolStateS
     contracts,
     totalEscrowLockedUsd: sanitizeUsdString(workspaceData?.totalEscrowLockedUsd),
     totalEscrowReleasedUsd: sanitizeUsdString(workspaceData?.totalEscrowReleasedUsd),
+    escrowWallet,
     repositories,
     edges,
     commitments,
@@ -549,6 +586,61 @@ export async function syncWorkspaceSnapshot(
         })
       );
     }
+  }
+
+  const walletRef = doc(db, 'workspaces', uid, 'wallet', 'primary');
+  if (next.escrowWallet?.connected) {
+    const w = next.escrowWallet;
+    const prevW = prev?.escrowWallet;
+    const walletChanged =
+      shouldRecreate ||
+      !prevW ||
+      !prevW.connected ||
+      prevW.address !== w.address ||
+      prevW.availableBalanceCents !== w.availableBalanceCents ||
+      prevW.chainId !== w.chainId ||
+      prevW.verifiedSignature !== w.verifiedSignature;
+
+    if (walletChanged) {
+      let walletExists = false;
+      if (workspaceExists) {
+        try {
+          const existingWalletSnap = await getDoc(walletRef);
+          walletExists = existingWalletSnap.exists();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.GET, `${workspacePath}/wallet/primary`);
+        }
+      }
+      const walletFields = {
+        connected: true,
+        address: sanitizeEthAddress(w.address),
+        providerType:
+          w.providerType === 'BROWSER_EIP1193' ? 'BROWSER_EIP1193' : 'LOCAL_ESCROW_SIGNER',
+        chainId: sanitizeInt(w.chainId, 1, 11155111),
+        networkName: clampString(w.networkName, 48, 'Sepolia Testnet') || 'Sepolia Testnet',
+        availableBalanceUsd: sanitizeUsdString(w.availableBalanceUsd),
+        availableBalanceCents:
+          typeof w.availableBalanceCents === 'string' && /^[0-9]+$/.test(w.availableBalanceCents)
+            ? w.availableBalanceCents.slice(0, 20)
+            : '0',
+        verifiedSignature: clampString(w.verifiedSignature, 160, ''),
+        verifiedAtIso: clampString(w.verifiedAt, 40, new Date().toISOString()),
+        updatedAt: serverTimestamp(),
+      };
+      if (!walletExists) {
+        ops.push((b) =>
+          b.set(walletRef, {
+            ownerId: sanitizeId(uid, uid),
+            ...walletFields,
+            createdAt: serverTimestamp(),
+          })
+        );
+      } else {
+        ops.push((b) => b.update(walletRef, walletFields));
+      }
+    }
+  } else if (prev?.escrowWallet?.connected) {
+    ops.push((b) => b.delete(walletRef));
   }
 
   await commitBatchedOps(ops, workspacePath);

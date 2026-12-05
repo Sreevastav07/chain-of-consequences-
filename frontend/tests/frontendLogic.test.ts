@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { verifyMessage } from 'ethers';
+import {
+  formatNetworkName,
+  shortenWalletAddress,
+  signWithLocalEscrowWallet,
+} from '../src/lib/escrowWallet.ts';
 import { formatUsd } from '../src/lib/format.ts';
 import {
   ACTION_LABELS,
@@ -25,4 +31,15 @@ test('protocolLabels provides complete human-readable mappings for every enum st
   assert.ok(ACTION_LABELS.RELEASE_BOUNTY.length > 0);
   assert.ok(ACTION_LABELS.PAUSE_STREAM.length > 0);
   assert.ok(ACTION_LABELS.EMIT_SIGNAL.length > 0);
+});
+
+test('escrowWallet signs verifiable EIP-191 ownership challenges and formats addresses', async () => {
+  const challenge = await signWithLocalEscrowWallet();
+  assert.match(challenge.address, /^0x[a-fA-F0-9]{40}$/);
+  assert.equal(verifyMessage(challenge.message, challenge.signature), challenge.address);
+  assert.equal(
+    shortenWalletAddress('0x1234567890abcdef1234567890abcdef12345678'),
+    '0x1234...5678'
+  );
+  assert.equal(formatNetworkName(11155111), 'Sepolia Testnet');
 });

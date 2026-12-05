@@ -93,6 +93,20 @@ export interface WebhookLog {
   timestamp: string;
 }
 
+export type EscrowWalletProviderType = 'BROWSER_EIP1193' | 'LOCAL_ESCROW_SIGNER';
+
+export interface EscrowWalletState {
+  connected: boolean;
+  address: string;
+  providerType: EscrowWalletProviderType;
+  chainId: number;
+  networkName: string;
+  availableBalanceUsd: string;
+  availableBalanceCents: string;
+  verifiedSignature: string;
+  verifiedAt: string;
+}
+
 export interface ProtocolEventLog {
   id: string;
   eventName:
@@ -103,7 +117,10 @@ export interface ProtocolEventLog {
     | 'StreamPaused'
     | 'SignalEmitted'
     | 'CommitmentCancelled'
-    | 'RelayerCascadeTriggered';
+    | 'RelayerCascadeTriggered'
+    | 'EscrowWalletConnected'
+    | 'EscrowDeposited'
+    | 'EscrowWalletDisconnected';
   contractName: 'DependencyRegistry' | 'CommitmentEngine' | 'EscrowVault' | 'AutomationRelayer';
   commitmentId?: number;
   txHash: string;
@@ -127,6 +144,7 @@ export interface ProtocolStateSnapshot {
   contracts: ContractAddresses;
   totalEscrowLockedUsd: string;
   totalEscrowReleasedUsd: string;
+  escrowWallet?: EscrowWalletState | null;
   repositories: RepositoryNode[];
   edges: DependencyEdge[];
   commitments: Commitment[];

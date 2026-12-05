@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
+import { Wallet } from 'ethers';
 import { createProtocolApp } from '../src/server.ts';
 
 async function withServer(run: (baseUrl: string) => Promise<void>) {
@@ -112,5 +113,65 @@ test('Full HTTP flow: register repo, create rule, trigger webhook, execute PR, a
       body: JSON.stringify({ broken: true }),
     });
     assert.equal(invalidRestore.status, 400);
+  });
+});
+
+test('Escrow wallet HTTP endpoints verify EIP-191 signatures, deposit USD, and disconnect', async () => {
+  await withServer(async (baseUrl) => {
+    const wallet = Wallet.createRandom();
+    const message = `TrustChain Escrow Wallet Verification\nAddress: ${wallet.address}`;
+    const signature = await wallet.signMessage(message);
+
+    const badRes = await fetch(`${baseUrl}/api/wallet/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address: wallet.address,
+        message,
+        signature: `0x${'a'.repeat(130)}`,
+        providerType: 'LOCAL_ESCROW_SIGNER',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const connectRes = await fetch(`${baseUrl}/api/wallet/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        address: wallet.address,
+        message,
+        signature,
+        providerType: 'LOCAL_ESCROW_SIGNER',
+        chainId: 11155111,
+        networkName: 'Sepolia Escrow Sandbox',
+        initialDepositUsd: '2500.00',
+      }),
+    });
+    assert.equal(connectRes.status, 200);
+    const connectBody = (await connectRes.json()) as {
+      wallet: { connected: boolean; availableBalanceUsd: string };
+    };
+    assert.equal(connectBody.wallet.connected, true);
+    assert.equal(connectBody.wallet.availableBalanceUsd, '2500.00');
+
+    const depositRes = await fetch(`${baseUrl}/api/wallet/deposit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amountUsd: '500.00' }),
+    });
+    assert.equal(depositRes.status, 200);
+    const depositBody = (await depositRes.json()) as {
+      wallet: { availableBalanceUsd: string };
+    };
+    assert.equal(depositBody.wallet.availableBalanceUsd, '3000.00');
+
+    const disconnectRes = await fetch(`${baseUrl}/api/wallet/disconnect`, {
+      method: 'POST',
+    });
+    assert.equal(disconnectRes.status, 200);
+    const disconnectBody = (await disconnectRes.json()) as {
+      snapshot: { escrowWallet: unknown };
+    };
+    assert.equal(disconnectBody.snapshot.escrowWallet, null);
   });
 });

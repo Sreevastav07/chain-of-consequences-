@@ -4,6 +4,8 @@ import {
   HDNodeWallet,
   TypedDataEncoder,
   verifyTypedData,
+  verifyMessage,
+  getAddress,
   keccak256,
   toUtf8Bytes,
   isAddress,
@@ -15,6 +17,8 @@ import type {
   ContractAddresses,
   DependencyEdge,
   Eip712Domain,
+  EscrowWalletProviderType,
+  EscrowWalletState,
   ProtocolEventLog,
   ProtocolStateSnapshot,
   RepositoryNode,
@@ -94,6 +98,7 @@ export class ProtocolEngine {
   private attestations: AttestationRecord[] = [];
   private webhookLogs: WebhookLog[] = [];
   private eventLogs: ProtocolEventLog[] = [];
+  private connectedEscrowWallet: EscrowWalletState | null = null;
 
   constructor() {
     const envOracleKey = process.env.ORACLE_PRIVATE_KEY?.trim();
@@ -149,6 +154,7 @@ export class ProtocolEngine {
       contracts: { ...this.contracts },
       totalEscrowLockedUsd: formatCentsToUsd(lockedCents),
       totalEscrowReleasedUsd: formatCentsToUsd(releasedCents),
+      escrowWallet: this.connectedEscrowWallet ? { ...this.connectedEscrowWallet } : null,
       repositories: structuredClone(this.repositories),
       edges: structuredClone(this.edges),
       commitments: structuredClone(this.commitments),
@@ -186,6 +192,38 @@ export class ProtocolEngine {
       Array.isArray(snapshot.eventLogs) ? snapshot.eventLogs.slice(0, 100) : []
     );
 
+    if (
+      snapshot.escrowWallet &&
+      snapshot.escrowWallet.connected &&
+      typeof snapshot.escrowWallet.address === 'string' &&
+      isAddress(snapshot.escrowWallet.address)
+    ) {
+      const balCents =
+        typeof snapshot.escrowWallet.availableBalanceCents === 'string' &&
+        /^[0-9]+$/.test(snapshot.escrowWallet.availableBalanceCents)
+          ? BigInt(snapshot.escrowWallet.availableBalanceCents)
+          : parseUsdToCents(snapshot.escrowWallet.availableBalanceUsd || '0');
+      this.connectedEscrowWallet = {
+        connected: true,
+        address: getAddress(snapshot.escrowWallet.address),
+        providerType:
+          snapshot.escrowWallet.providerType === 'BROWSER_EIP1193'
+            ? 'BROWSER_EIP1193'
+            : 'LOCAL_ESCROW_SIGNER',
+        chainId:
+          Number.isInteger(snapshot.escrowWallet.chainId) && snapshot.escrowWallet.chainId > 0
+            ? snapshot.escrowWallet.chainId
+            : this.contracts.chainId,
+        networkName: String(snapshot.escrowWallet.networkName || 'Sepolia Testnet').slice(0, 48),
+        availableBalanceCents: balCents.toString(),
+        availableBalanceUsd: formatCentsToUsd(balCents),
+        verifiedSignature: String(snapshot.escrowWallet.verifiedSignature || '').slice(0, 160),
+        verifiedAt: String(snapshot.escrowWallet.verifiedAt || new Date().toISOString()).slice(0, 40),
+      };
+    } else {
+      this.connectedEscrowWallet = null;
+    }
+
     const maxId = this.commitments.reduce((max, c) => Math.max(max, Number(c.id) || 0), 0);
     this.nextCommitmentId = maxId + 1;
     const maxBlock = this.eventLogs.reduce(
@@ -195,6 +233,125 @@ export class ProtocolEngine {
     this.blockNumber = maxBlock;
 
     return this.getSnapshot();
+  }
+
+  public connectEscrowWallet(input: {
+    address: string;
+    message: string;
+    signature: string;
+    providerType: EscrowWalletProviderType;
+    chainId?: number;
+    networkName?: string;
+    initialDepositUsd?: string;
+  }): EscrowWalletState {
+    const rawAddr = typeof input.address === 'string' ? input.address.trim() : '';
+    if (!isAddress(rawAddr)) {
+      throw new Error('A valid EVM escrow wallet address (0x...) is required.');
+    }
+    const normalizedAddress = getAddress(rawAddr);
+
+    const message = typeof input.message === 'string' ? input.message : '';
+    if (message.trim().length < 16 || message.length > 1024) {
+      throw new Error('Wallet ownership challenge message is invalid.');
+    }
+    if (!message.toLowerCase().includes(normalizedAddress.toLowerCase())) {
+      throw new Error('Signed challenge must include the connected wallet address.');
+    }
+
+    const signature = typeof input.signature === 'string' ? input.signature.trim() : '';
+    if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+      throw new Error('Invalid EIP-191 wallet signature format.');
+    }
+
+    let recovered: string;
+    try {
+      recovered = verifyMessage(message, signature);
+    } catch {
+      throw new Error('Unable to verify wallet signature.');
+    }
+    if (recovered.toLowerCase() !== normalizedAddress.toLowerCase()) {
+      throw new Error('Wallet signature verification failed: signer does not match wallet address.');
+    }
+
+    const depositCents = parseUsdToCents(input.initialDepositUsd ?? '5000.00');
+    const chainId =
+      typeof input.chainId === 'number' && Number.isInteger(input.chainId) && input.chainId > 0
+        ? input.chainId
+        : this.contracts.chainId;
+    const networkName =
+      typeof input.networkName === 'string' && input.networkName.trim()
+        ? input.networkName.trim().slice(0, 48)
+        : 'Sepolia Testnet';
+
+    this.connectedEscrowWallet = {
+      connected: true,
+      address: normalizedAddress,
+      providerType:
+        input.providerType === 'BROWSER_EIP1193' ? 'BROWSER_EIP1193' : 'LOCAL_ESCROW_SIGNER',
+      chainId,
+      networkName,
+      availableBalanceUsd: formatCentsToUsd(depositCents),
+      availableBalanceCents: depositCents.toString(),
+      verifiedSignature: signature,
+      verifiedAt: new Date().toISOString(),
+    };
+
+    this.appendEvent({
+      eventName: 'EscrowWalletConnected',
+      contractName: 'EscrowVault',
+      details: `Verified escrow wallet ${normalizedAddress.slice(0, 10)}... on ${networkName} ($${this.connectedEscrowWallet.availableBalanceUsd} available)`,
+      args: {
+        wallet: normalizedAddress,
+        providerType: this.connectedEscrowWallet.providerType,
+        chainId,
+        availableBalanceUsd: this.connectedEscrowWallet.availableBalanceUsd,
+      },
+    });
+
+    return { ...this.connectedEscrowWallet };
+  }
+
+  public depositEscrowFunds(amountUsd: string): EscrowWalletState {
+    if (!this.connectedEscrowWallet || !this.connectedEscrowWallet.connected) {
+      throw new Error('Connect an escrow wallet before depositing USD funds.');
+    }
+    const depositCents = parseUsdToCents(amountUsd);
+    if (depositCents <= 0n) {
+      throw new Error('Deposit amount must be greater than $0.00.');
+    }
+    const currentCents = BigInt(this.connectedEscrowWallet.availableBalanceCents);
+    const updatedCents = currentCents + depositCents;
+    if (updatedCents > 1_000_000_000n) {
+      throw new Error('Total escrow wallet balance cannot exceed $10,000,000.00.');
+    }
+
+    this.connectedEscrowWallet.availableBalanceCents = updatedCents.toString();
+    this.connectedEscrowWallet.availableBalanceUsd = formatCentsToUsd(updatedCents);
+
+    this.appendEvent({
+      eventName: 'EscrowDeposited',
+      contractName: 'EscrowVault',
+      details: `Deposited $${formatCentsToUsd(depositCents)} into EscrowVault from ${this.connectedEscrowWallet.address.slice(0, 10)}... (balance: $${this.connectedEscrowWallet.availableBalanceUsd})`,
+      args: {
+        wallet: this.connectedEscrowWallet.address,
+        depositedUsd: formatCentsToUsd(depositCents),
+        availableBalanceUsd: this.connectedEscrowWallet.availableBalanceUsd,
+      },
+    });
+
+    return { ...this.connectedEscrowWallet };
+  }
+
+  public disconnectEscrowWallet(): void {
+    if (!this.connectedEscrowWallet) return;
+    const prevAddress = this.connectedEscrowWallet.address;
+    this.connectedEscrowWallet = null;
+    this.appendEvent({
+      eventName: 'EscrowWalletDisconnected',
+      contractName: 'EscrowVault',
+      details: `Disconnected escrow wallet ${prevAddress.slice(0, 10)}...`,
+      args: { wallet: prevAddress },
+    });
   }
 
   public reset(targetPhase: 0 | 1 = 1): ProtocolStateSnapshot {
@@ -305,6 +462,7 @@ export class ProtocolEngine {
       actionHook: 'RELEASE_BOUNTY',
       bountyAmountUsd: '1500.00',
       parentCommitmentId: 0,
+      isSystemSeed: true,
     });
 
     this.createCommitment({
@@ -314,6 +472,7 @@ export class ProtocolEngine {
       actionHook: 'RELEASE_BOUNTY',
       bountyAmountUsd: '600.00',
       parentCommitmentId: c1.id,
+      isSystemSeed: true,
     });
   }
 
@@ -446,6 +605,7 @@ export class ProtocolEngine {
     authorizedMaintainer?: string;
     creator?: string;
     signalMessage?: string;
+    isSystemSeed?: boolean;
   }): Commitment {
     const sourceRepo = this.repositories.find((r) => r.id === input.sourceRepoId);
     const targetRepo = this.repositories.find((r) => r.id === input.targetRepoId);
@@ -466,12 +626,32 @@ export class ProtocolEngine {
       }
     }
 
-    const creator = input.creator && isAddress(input.creator)
-      ? input.creator
-      : this.treasuryWallet.address;
-    const maintainer = input.authorizedMaintainer && isAddress(input.authorizedMaintainer)
-      ? input.authorizedMaintainer
-      : targetRepo.authorizedMaintainer;
+    const useConnectedWallet = Boolean(
+      !input.isSystemSeed && this.connectedEscrowWallet && this.connectedEscrowWallet.connected
+    );
+
+    if (useConnectedWallet && this.connectedEscrowWallet && bountyCents > 0n) {
+      const availableCents = BigInt(this.connectedEscrowWallet.availableBalanceCents);
+      if (availableCents < bountyCents) {
+        throw new Error(
+          `Insufficient connected escrow wallet balance ($${this.connectedEscrowWallet.availableBalanceUsd} available, $${formatCentsToUsd(bountyCents)} required). Deposit more USD in your Escrow Wallet.`
+        );
+      }
+      const nextCents = availableCents - bountyCents;
+      this.connectedEscrowWallet.availableBalanceCents = nextCents.toString();
+      this.connectedEscrowWallet.availableBalanceUsd = formatCentsToUsd(nextCents);
+    }
+
+    const creator =
+      input.creator && isAddress(input.creator)
+        ? getAddress(input.creator)
+        : useConnectedWallet && this.connectedEscrowWallet
+          ? this.connectedEscrowWallet.address
+          : this.treasuryWallet.address;
+    const maintainer =
+      input.authorizedMaintainer && isAddress(input.authorizedMaintainer)
+        ? getAddress(input.authorizedMaintainer)
+        : targetRepo.authorizedMaintainer;
 
     // Ensure dependency edge exists in DAG
     if (!this.edges.some((e) => e.sourceRepoId === sourceRepo.id && e.targetRepoId === targetRepo.id)) {
@@ -541,6 +721,17 @@ export class ProtocolEngine {
     }
 
     commitment.status = 'CANCELLED';
+
+    if (
+      this.connectedEscrowWallet?.connected &&
+      commitment.creator.toLowerCase() === this.connectedEscrowWallet.address.toLowerCase()
+    ) {
+      const refundedCents = BigInt(commitment.bountyAmountCents);
+      const updatedCents = BigInt(this.connectedEscrowWallet.availableBalanceCents) + refundedCents;
+      this.connectedEscrowWallet.availableBalanceCents = updatedCents.toString();
+      this.connectedEscrowWallet.availableBalanceUsd = formatCentsToUsd(updatedCents);
+    }
+
     this.appendEvent({
       eventName: 'CommitmentCancelled',
       contractName: 'EscrowVault',

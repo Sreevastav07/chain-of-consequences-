@@ -19,9 +19,11 @@ import {
   Plus,
   RotateCcw,
   ShieldAlert,
+  Wallet,
   X,
   XCircle,
 } from 'lucide-react';
+import { shortenWalletAddress } from '../lib/escrowWallet';
 import { formatUsd } from '../lib/format';
 import type {
   ActionHookType,
@@ -44,6 +46,7 @@ interface EcosystemGraphViewProps {
   onCancelCommitment: (commitmentId: number) => Promise<void>;
   onOpenRuleBuilder: () => void;
   onOpenActivity: () => void;
+  onOpenWalletModal: () => void;
   onRegisterRepository: (input: {
     canonicalId: string;
     displayName: string;
@@ -106,6 +109,7 @@ export function EcosystemGraphView({
   onCancelCommitment,
   onOpenRuleBuilder,
   onOpenActivity,
+  onOpenWalletModal,
   onRegisterRepository,
 }: EcosystemGraphViewProps) {
   const [selectedRepoId, setSelectedRepoId] = useState<string>('repo-proj-b');
@@ -358,6 +362,30 @@ export function EcosystemGraphView({
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenWalletModal}
+            className={`w-full py-2 px-3 rounded-lg border text-xs font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+              snapshot.escrowWallet?.connected
+                ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <Wallet className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate font-mono">
+                {snapshot.escrowWallet?.connected
+                  ? shortenWalletAddress(snapshot.escrowWallet.address)
+                  : 'Connect Escrow Wallet'}
+              </span>
+            </span>
+            {snapshot.escrowWallet?.connected && (
+              <span className="font-mono font-semibold tabular-nums shrink-0">
+                {formatUsd(snapshot.escrowWallet.availableBalanceUsd)}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"

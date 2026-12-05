@@ -1,5 +1,7 @@
 import type {
   ActionHookType,
+  EscrowWalletProviderType,
+  EscrowWalletState,
   ProtocolStateSnapshot,
   TriggerEventName,
   WebhookEventType,
@@ -93,6 +95,7 @@ export function createCommitment(input: {
   bountyAmountUsd: string;
   parentCommitmentId?: number;
   authorizedMaintainer?: string;
+  creator?: string;
   signalMessage?: string;
 }): Promise<{ snapshot: ProtocolStateSnapshot }> {
   return requestJson('/api/protocol/commitments', {
@@ -123,6 +126,36 @@ export function restoreProtocolSnapshot(
   return requestJson<ProtocolStateSnapshot>('/api/protocol/restore', {
     method: 'POST',
     body: JSON.stringify(snapshot),
+  });
+}
+
+export function connectEscrowWallet(input: {
+  address: string;
+  message: string;
+  signature: string;
+  providerType: EscrowWalletProviderType;
+  chainId?: number;
+  networkName?: string;
+  initialDepositUsd?: string;
+}): Promise<{ wallet: EscrowWalletState; snapshot: ProtocolStateSnapshot }> {
+  return requestJson('/api/wallet/connect', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function depositEscrowWallet(
+  amountUsd: string
+): Promise<{ wallet: EscrowWalletState; snapshot: ProtocolStateSnapshot }> {
+  return requestJson('/api/wallet/deposit', {
+    method: 'POST',
+    body: JSON.stringify({ amountUsd }),
+  });
+}
+
+export function disconnectEscrowWallet(): Promise<{ ok: boolean; snapshot: ProtocolStateSnapshot }> {
+  return requestJson('/api/wallet/disconnect', {
+    method: 'POST',
   });
 }
 

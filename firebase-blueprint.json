@@ -655,6 +655,79 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WalletConnectionRecord": {
+      "title": "Connected Escrow Wallet Metadata",
+      "description": "Public metadata and USD escrow balance for the user's connected EVM wallet (no private keys stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "providerType": {
+          "type": "string",
+          "enum": ["BROWSER_EIP1193", "LOCAL_ESCROW_SIGNER"],
+          "maxLength": 32
+        },
+        "chainId": {
+          "type": "integer"
+        },
+        "networkName": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "availableBalanceUsd": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]{2}$",
+          "maxLength": 20
+        },
+        "availableBalanceCents": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "maxLength": 20
+        },
+        "verifiedSignature": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "verifiedAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "connected",
+        "address",
+        "providerType",
+        "chainId",
+        "networkName",
+        "availableBalanceUsd",
+        "availableBalanceCents",
+        "verifiedSignature",
+        "verifiedAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -693,6 +766,10 @@
     "/workspaces/{workspaceId}/attestations/{attId}": {
       "schema": { "$ref": "#/entities/AttestationRecordDoc" },
       "description": "Persisted EIP-712 signature proof records belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/wallet/{walletDocId}": {
+      "schema": { "$ref": "#/entities/WalletConnectionRecord" },
+      "description": "Persisted public metadata and escrow USD balance for the user's connected EVM wallet."
     }
   }
 }
