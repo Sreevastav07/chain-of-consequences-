@@ -1,0 +1,698 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Non-PII workspace metadata for an authenticated TrustChain user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "activeWorkspaceId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Primary workspace document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "activeWorkspaceId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "User Private Profile",
+      "description": "Strictly isolated PII document storing the authenticated user's email and display name.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "TrustChain Workspace",
+      "description": "Top-level workspace state including walkthrough phase, escrow totals, and reference contract addresses.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "currentPhase": {
+          "type": "integer"
+        },
+        "totalEscrowLockedUsd": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]{2}$",
+          "maxLength": 20
+        },
+        "totalEscrowReleasedUsd": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]{2}$",
+          "maxLength": 20
+        },
+        "chainId": {
+          "type": "integer"
+        },
+        "dependencyRegistry": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "commitmentEngine": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "escrowVault": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "trustedOracle": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "relayerWorker": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "currentPhase",
+        "totalEscrowLockedUsd",
+        "totalEscrowReleasedUsd",
+        "chainId",
+        "dependencyRegistry",
+        "commitmentEngine",
+        "escrowVault",
+        "trustedOracle",
+        "relayerWorker",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RepositoryRecord": {
+      "title": "Repository Node",
+      "description": "Open-source project node on the TrustChain dependency graph.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "canonicalId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "repoHash": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["UPSTREAM", "DOWNSTREAM"],
+          "maxLength": 16
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "authorizedMaintainer": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "streamStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "PAUSED"],
+          "maxLength": 16
+        },
+        "monthlyGrantUsd": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]{2}$",
+          "maxLength": 20
+        },
+        "posX": {
+          "type": "number"
+        },
+        "posY": {
+          "type": "number"
+        },
+        "lastReleaseTag": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "canonicalId",
+        "repoHash",
+        "displayName",
+        "role",
+        "description",
+        "authorizedMaintainer",
+        "streamStatus",
+        "monthlyGrantUsd",
+        "posX",
+        "posY",
+        "lastReleaseTag",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DependencyEdgeRecord": {
+      "title": "Dependency Edge",
+      "description": "Directed dependency relationship between an upstream and downstream repository.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceRepoId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetRepoId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "sourceRepoId", "targetRepoId", "label", "createdAt", "updatedAt"]
+    },
+    "CommitmentRecord": {
+      "title": "Automated Escrow Commitment",
+      "description": "Cross-project conditional escrow rule stored in the workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "commitmentId": {
+          "type": "integer"
+        },
+        "sourceRepoId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetRepoId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceNodeHash": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "targetRepoHash": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "triggerEventName": {
+          "type": "string",
+          "enum": ["CRITICAL_RELEASE", "SECURITY_ADVISORY", "COMMITMENT_SETTLED"],
+          "maxLength": 32
+        },
+        "triggerEventType": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "actionHook": {
+          "type": "string",
+          "enum": ["RELEASE_BOUNTY", "PAUSE_STREAM", "EMIT_SIGNAL"],
+          "maxLength": 32
+        },
+        "creator": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "authorizedMaintainer": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "bountyAmountUsd": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]{2}$",
+          "maxLength": 20
+        },
+        "bountyAmountCents": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "maxLength": 20
+        },
+        "parentCommitmentId": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "TRIGGERED", "EXECUTED", "CANCELLED"],
+          "maxLength": 16
+        },
+        "nonce": {
+          "type": "integer"
+        },
+        "createdAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "triggeredAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "executedAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "triggerTag": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "prNumber": {
+          "type": "integer"
+        },
+        "contributorAddress": {
+          "type": "string",
+          "maxLength": 42
+        },
+        "signalMessage": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "commitmentId",
+        "sourceRepoId",
+        "targetRepoId",
+        "sourceNodeHash",
+        "targetRepoHash",
+        "triggerEventName",
+        "triggerEventType",
+        "actionHook",
+        "creator",
+        "authorizedMaintainer",
+        "bountyAmountUsd",
+        "bountyAmountCents",
+        "parentCommitmentId",
+        "status",
+        "nonce",
+        "createdAtIso",
+        "triggeredAtIso",
+        "executedAtIso",
+        "triggerTag",
+        "prNumber",
+        "contributorAddress",
+        "signalMessage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProtocolEventLogRecord": {
+      "title": "Protocol Event Log",
+      "description": "Audit log entry for contract and escrow state transitions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "eventName": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "contractName": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "commitmentId": {
+          "type": "integer"
+        },
+        "txHash": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "blockNumber": {
+          "type": "integer"
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "timestampIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "eventName",
+        "contractName",
+        "commitmentId",
+        "txHash",
+        "blockNumber",
+        "details",
+        "timestampIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WebhookLogRecord": {
+      "title": "Webhook Delivery Log",
+      "description": "Persisted GitHub webhook verification delivery log.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["release", "security_advisory", "pull_request"],
+          "maxLength": 32
+        },
+        "deliveryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "targetRepoCanonical": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "signatureHeader": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hmacVerified": {
+          "type": "boolean"
+        },
+        "httpStatus": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "timestampIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "eventType",
+        "deliveryId",
+        "targetRepoCanonical",
+        "signatureHeader",
+        "hmacVerified",
+        "httpStatus",
+        "summary",
+        "errorMessage",
+        "timestampIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttestationRecordDoc": {
+      "title": "EIP-712 Attestation Record",
+      "description": "Persisted cryptographic EIP-712 verification record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["ReleaseAttestation", "PRApprovalAttestation"],
+          "maxLength": 32
+        },
+        "commitmentId": {
+          "type": "integer"
+        },
+        "structHash": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{64}$",
+          "maxLength": 66
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "expectedSigner": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "recoveredSigner": {
+          "type": "string",
+          "pattern": "^0x[a-fA-F0-9]{40}$",
+          "maxLength": 42
+        },
+        "signatureValid": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "object"
+        },
+        "timestampIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "kind",
+        "commitmentId",
+        "structHash",
+        "digest",
+        "signature",
+        "expectedSigner",
+        "recoveredSigner",
+        "signatureValid",
+        "message",
+        "timestampIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Non-PII account metadata for authenticated users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated PII profile data readable and writable only by the owning user."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Top-level persisted TrustChain workspace state."
+    },
+    "/workspaces/{workspaceId}/repositories/{repoId}": {
+      "schema": { "$ref": "#/entities/RepositoryRecord" },
+      "description": "Persisted repository nodes belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/edges/{edgeId}": {
+      "schema": { "$ref": "#/entities/DependencyEdgeRecord" },
+      "description": "Persisted directed dependency links belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/commitments/{commitmentDocId}": {
+      "schema": { "$ref": "#/entities/CommitmentRecord" },
+      "description": "Persisted conditional escrow rules belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/eventLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ProtocolEventLogRecord" },
+      "description": "Persisted protocol audit event logs belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/webhookLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WebhookLogRecord" },
+      "description": "Persisted GitHub webhook verification logs belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/attestations/{attId}": {
+      "schema": { "$ref": "#/entities/AttestationRecordDoc" },
+      "description": "Persisted EIP-712 signature proof records belonging to a workspace."
+    }
+  }
+}

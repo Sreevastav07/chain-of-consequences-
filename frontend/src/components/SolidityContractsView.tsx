@@ -40,13 +40,19 @@ export function SolidityContractsView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Solidity smart contract files"
+            className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 overflow-x-auto"
+          >
             {SOLIDITY_CONTRACTS.map((contract) => (
               <button
                 key={contract.id}
                 type="button"
+                role="tab"
+                aria-selected={activeContract.id === contract.id}
                 onClick={() => setSelectedId(contract.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-mono border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-mono border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                   activeContract.id === contract.id
                     ? 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -61,7 +67,7 @@ export function SolidityContractsView() {
         <div className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-xs">
           <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <FileCode2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <FileCode2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <h3 className="text-sm font-mono font-semibold text-slate-900">
                   {activeContract.title}

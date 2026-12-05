@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -22,7 +23,7 @@ const STATUS_DISPLAY: Record<CommitmentStatus, string> = {
   CANCELLED: 'Cancelled',
 };
 
-export function ConsequenceFlowEdge({
+export const ConsequenceFlowEdge = memo(function ConsequenceFlowEdge({
   id,
   sourceX,
   sourceY,
@@ -113,4 +114,4 @@ export function ConsequenceFlowEdge({
       </EdgeLabelRenderer>
     </>
   );
-}
+});

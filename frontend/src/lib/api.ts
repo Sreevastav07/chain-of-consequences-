@@ -116,3 +116,13 @@ export function executeCommitmentPr(
     body: JSON.stringify(input ?? {}),
   });
 }
+
+export function restoreProtocolSnapshot(
+  snapshot: ProtocolStateSnapshot
+): Promise<ProtocolStateSnapshot> {
+  return requestJson<ProtocolStateSnapshot>('/api/protocol/restore', {
+    method: 'POST',
+    body: JSON.stringify(snapshot),
+  });
+}
+

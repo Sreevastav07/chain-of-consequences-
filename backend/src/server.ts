@@ -29,6 +29,7 @@ const VALID_WEBHOOK_EVENTS = new Set<WebhookEventType>([
 
 export function createProtocolApp() {
   const app = express();
+  app.disable('x-powered-by');
   const engine = new ProtocolEngine();
 
   const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
@@ -37,6 +38,12 @@ export function createProtocolApp() {
     .filter(Boolean);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
     const origin = req.header('Origin');
     if (origin && allowedOrigins.includes(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -69,6 +76,15 @@ export function createProtocolApp() {
 
   app.get('/api/protocol/state', (_req: Request, res: Response) => {
     res.json(engine.getSnapshot());
+  });
+
+  app.post('/api/protocol/restore', (req: Request, res: Response) => {
+    try {
+      const restored = engine.restoreSnapshot(req.body);
+      res.json(restored);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to restore snapshot' });
+    }
   });
 
   app.post('/api/protocol/repositories', (req: Request, res: Response) => {

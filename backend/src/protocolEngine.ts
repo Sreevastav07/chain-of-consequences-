@@ -158,6 +158,45 @@ export class ProtocolEngine {
     };
   }
 
+  /**
+   * Restores engine state from a persisted snapshot (e.g. loaded from Cloud Firestore).
+   */
+  public restoreSnapshot(snapshot: ProtocolStateSnapshot): ProtocolStateSnapshot {
+    if (!snapshot || !Array.isArray(snapshot.repositories) || !Array.isArray(snapshot.commitments)) {
+      throw new Error('Invalid protocol snapshot payload.');
+    }
+    if (snapshot.repositories.length > 50 || snapshot.commitments.length > 100) {
+      throw new Error('Snapshot exceeds maximum allowed repository or commitment limits.');
+    }
+
+    this.currentPhase =
+      Number.isInteger(snapshot.currentPhase) && snapshot.currentPhase >= 0 && snapshot.currentPhase <= 5
+        ? snapshot.currentPhase
+        : 1;
+    this.repositories = structuredClone(snapshot.repositories);
+    this.edges = structuredClone(Array.isArray(snapshot.edges) ? snapshot.edges : []);
+    this.commitments = structuredClone(snapshot.commitments);
+    this.attestations = structuredClone(
+      Array.isArray(snapshot.attestations) ? snapshot.attestations.slice(0, 100) : []
+    );
+    this.webhookLogs = structuredClone(
+      Array.isArray(snapshot.webhookLogs) ? snapshot.webhookLogs.slice(0, 100) : []
+    );
+    this.eventLogs = structuredClone(
+      Array.isArray(snapshot.eventLogs) ? snapshot.eventLogs.slice(0, 100) : []
+    );
+
+    const maxId = this.commitments.reduce((max, c) => Math.max(max, Number(c.id) || 0), 0);
+    this.nextCommitmentId = maxId + 1;
+    const maxBlock = this.eventLogs.reduce(
+      (max, evt) => Math.max(max, Number(evt.blockNumber) || 0),
+      7420810
+    );
+    this.blockNumber = maxBlock;
+
+    return this.getSnapshot();
+  }
+
   public reset(targetPhase: 0 | 1 = 1): ProtocolStateSnapshot {
     this.blockNumber = 7420810;
     this.nextCommitmentId = 1;
@@ -1177,5 +1216,14 @@ export class ProtocolEngine {
       args: input.args,
       timestamp: new Date().toISOString(),
     });
+    if (this.eventLogs.length > 100) {
+      this.eventLogs.length = 100;
+    }
+    if (this.webhookLogs.length > 100) {
+      this.webhookLogs.length = 100;
+    }
+    if (this.attestations.length > 100) {
+      this.attestations.length = 100;
+    }
   }
 }

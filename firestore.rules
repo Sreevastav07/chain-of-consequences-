@@ -1,0 +1,472 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUsd(val) {
+      return val is string && val.size() >= 4 && val.size() <= 20 && val.matches('^[0-9]+\\.[0-9]{2}$');
+    }
+
+    function isValidEthAddress(val) {
+      return val is string && val.size() == 42 && val.matches('^0x[a-fA-F0-9]{40}$');
+    }
+
+    function isValidBytes32(val) {
+      return val is string && val.size() == 66 && val.matches('^0x[a-fA-F0-9]{64}$');
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedUser()
+        && isValidId(workspaceId)
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isWorkspaceOwnerAfter(workspaceId) {
+      return isVerifiedUser()
+        && isValidId(workspaceId)
+        && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (called on both create and update)
+    // -------------------------------------------------------------------------
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['ownerId', 'activeWorkspaceId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'activeWorkspaceId', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.activeWorkspaceId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'currentPhase', 'totalEscrowLockedUsd',
+          'totalEscrowReleasedUsd', 'chainId', 'dependencyRegistry',
+          'commitmentEngine', 'escrowVault', 'trustedOracle', 'relayerWorker',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'currentPhase', 'totalEscrowLockedUsd',
+          'totalEscrowReleasedUsd', 'chainId', 'dependencyRegistry',
+          'commitmentEngine', 'escrowVault', 'trustedOracle', 'relayerWorker',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.currentPhase is int && data.currentPhase >= 0 && data.currentPhase <= 5
+        && isValidUsd(data.totalEscrowLockedUsd)
+        && isValidUsd(data.totalEscrowReleasedUsd)
+        && data.chainId is int && data.chainId > 0
+        && isValidEthAddress(data.dependencyRegistry)
+        && isValidEthAddress(data.commitmentEngine)
+        && isValidEthAddress(data.escrowVault)
+        && isValidEthAddress(data.trustedOracle)
+        && isValidEthAddress(data.relayerWorker)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRepository(data) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'canonicalId', 'repoHash', 'displayName', 'role',
+          'description', 'authorizedMaintainer', 'streamStatus', 'monthlyGrantUsd',
+          'posX', 'posY', 'lastReleaseTag', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'canonicalId', 'repoHash', 'displayName', 'role',
+          'description', 'authorizedMaintainer', 'streamStatus', 'monthlyGrantUsd',
+          'posX', 'posY', 'lastReleaseTag', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.canonicalId is string && data.canonicalId.size() >= 3 && data.canonicalId.size() <= 160
+        && isValidBytes32(data.repoHash)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role.size() <= 16 && data.role in ['UPSTREAM', 'DOWNSTREAM']
+        && data.description is string && data.description.size() <= 400
+        && isValidEthAddress(data.authorizedMaintainer)
+        && data.streamStatus is string && data.streamStatus.size() <= 16 && data.streamStatus in ['ACTIVE', 'PAUSED']
+        && isValidUsd(data.monthlyGrantUsd)
+        && data.posX is number
+        && data.posY is number
+        && data.lastReleaseTag is string && data.lastReleaseTag.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEdge(data) {
+      return data.keys().hasAll(['ownerId', 'id', 'sourceRepoId', 'targetRepoId', 'label', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'id', 'sourceRepoId', 'targetRepoId', 'label', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && isValidId(data.sourceRepoId)
+        && isValidId(data.targetRepoId)
+        && data.label is string && data.label.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommitment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'commitmentId', 'sourceRepoId', 'targetRepoId',
+          'sourceNodeHash', 'targetRepoHash', 'triggerEventName', 'triggerEventType',
+          'actionHook', 'creator', 'authorizedMaintainer', 'bountyAmountUsd',
+          'bountyAmountCents', 'parentCommitmentId', 'status', 'nonce',
+          'createdAtIso', 'triggeredAtIso', 'executedAtIso', 'triggerTag',
+          'prNumber', 'contributorAddress', 'signalMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'commitmentId', 'sourceRepoId', 'targetRepoId',
+          'sourceNodeHash', 'targetRepoHash', 'triggerEventName', 'triggerEventType',
+          'actionHook', 'creator', 'authorizedMaintainer', 'bountyAmountUsd',
+          'bountyAmountCents', 'parentCommitmentId', 'status', 'nonce',
+          'createdAtIso', 'triggeredAtIso', 'executedAtIso', 'triggerTag',
+          'prNumber', 'contributorAddress', 'signalMessage', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.commitmentId is int && data.commitmentId > 0
+        && isValidId(data.sourceRepoId)
+        && isValidId(data.targetRepoId)
+        && isValidBytes32(data.sourceNodeHash)
+        && isValidBytes32(data.targetRepoHash)
+        && data.triggerEventName is string && data.triggerEventName.size() <= 32
+        && data.triggerEventName in ['CRITICAL_RELEASE', 'SECURITY_ADVISORY', 'COMMITMENT_SETTLED']
+        && isValidBytes32(data.triggerEventType)
+        && data.actionHook is string && data.actionHook.size() <= 32
+        && data.actionHook in ['RELEASE_BOUNTY', 'PAUSE_STREAM', 'EMIT_SIGNAL']
+        && isValidEthAddress(data.creator)
+        && isValidEthAddress(data.authorizedMaintainer)
+        && isValidUsd(data.bountyAmountUsd)
+        && data.bountyAmountCents is string && data.bountyAmountCents.size() >= 1 && data.bountyAmountCents.size() <= 20
+        && data.bountyAmountCents.matches('^[0-9]+$')
+        && data.parentCommitmentId is int && data.parentCommitmentId >= 0
+        && data.status is string && data.status.size() <= 16
+        && data.status in ['PENDING', 'TRIGGERED', 'EXECUTED', 'CANCELLED']
+        && data.nonce is int && data.nonce >= 0
+        && data.createdAtIso is string && data.createdAtIso.size() <= 40
+        && data.triggeredAtIso is string && data.triggeredAtIso.size() <= 40
+        && data.executedAtIso is string && data.executedAtIso.size() <= 40
+        && data.triggerTag is string && data.triggerTag.size() <= 64
+        && data.prNumber is int && data.prNumber >= 0
+        && data.contributorAddress is string && data.contributorAddress.size() <= 42
+        && data.signalMessage is string && data.signalMessage.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'eventName', 'contractName', 'commitmentId',
+          'txHash', 'blockNumber', 'details', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'eventName', 'contractName', 'commitmentId',
+          'txHash', 'blockNumber', 'details', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.eventName is string && data.eventName.size() >= 1 && data.eventName.size() <= 48
+        && data.contractName is string && data.contractName.size() >= 1 && data.contractName.size() <= 48
+        && data.commitmentId is int && data.commitmentId >= 0
+        && isValidBytes32(data.txHash)
+        && data.blockNumber is int && data.blockNumber > 0
+        && data.details is string && data.details.size() <= 400
+        && data.timestampIso is string && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWebhookLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'eventType', 'deliveryId', 'targetRepoCanonical',
+          'signatureHeader', 'hmacVerified', 'httpStatus', 'summary',
+          'errorMessage', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'eventType', 'deliveryId', 'targetRepoCanonical',
+          'signatureHeader', 'hmacVerified', 'httpStatus', 'summary',
+          'errorMessage', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.eventType is string && data.eventType.size() <= 32
+        && data.eventType in ['release', 'security_advisory', 'pull_request']
+        && data.deliveryId is string && data.deliveryId.size() <= 128
+        && data.targetRepoCanonical is string && data.targetRepoCanonical.size() <= 160
+        && data.signatureHeader is string && data.signatureHeader.size() <= 128
+        && data.hmacVerified is bool
+        && data.httpStatus is int && data.httpStatus >= 100 && data.httpStatus <= 599
+        && data.summary is string && data.summary.size() <= 400
+        && data.errorMessage is string && data.errorMessage.size() <= 200
+        && data.timestampIso is string && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttestation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'kind', 'commitmentId', 'structHash', 'digest',
+          'signature', 'expectedSigner', 'recoveredSigner', 'signatureValid',
+          'message', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'kind', 'commitmentId', 'structHash', 'digest',
+          'signature', 'expectedSigner', 'recoveredSigner', 'signatureValid',
+          'message', 'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.id)
+        && data.kind is string && data.kind.size() <= 32
+        && data.kind in ['ReleaseAttestation', 'PRApprovalAttestation']
+        && data.commitmentId is int && data.commitmentId > 0
+        && isValidBytes32(data.structHash)
+        && isValidBytes32(data.digest)
+        && data.signature is string && data.signature.size() >= 10 && data.signature.size() <= 160
+        && isValidEthAddress(data.expectedSigner)
+        && isValidEthAddress(data.recoveredSigner)
+        && data.signatureValid is bool
+        && data.message is map && data.message.keys().size() <= 8
+        && data.timestampIso is string && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeWorkspaceId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'profile' && isOwner(userId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidPrivateProfile(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidPrivateProfile(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+        allow delete: if isValidId(userId) && docId == 'profile' && isOwner(userId);
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(workspaceId)
+        && isVerifiedUser()
+        && isValidWorkspace(incoming())
+        && workspaceId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(workspaceId)
+        && isVerifiedUser()
+        && isValidWorkspace(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'currentPhase', 'totalEscrowLockedUsd', 'totalEscrowReleasedUsd',
+          'chainId', 'dependencyRegistry', 'commitmentEngine', 'escrowVault',
+          'trustedOracle', 'relayerWorker', 'updatedAt'
+        ]);
+      allow delete: if isValidId(workspaceId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      match /repositories/{repoId} {
+        allow get: if isValidId(repoId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(repoId)
+          && isValidRepository(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().id == repoId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(repoId)
+          && isValidRepository(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'streamStatus', 'lastReleaseTag', 'posX', 'posY',
+            'displayName', 'description', 'monthlyGrantUsd', 'updatedAt'
+          ]);
+        allow delete: if isValidId(repoId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /edges/{edgeId} {
+        allow get: if isValidId(edgeId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(edgeId)
+          && isValidEdge(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().id == edgeId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(edgeId)
+          && isValidEdge(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+        allow delete: if isValidId(edgeId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /commitments/{commitmentDocId} {
+        allow get: if isValidId(commitmentDocId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(commitmentDocId)
+          && isValidCommitment(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(commitmentDocId)
+          && isValidCommitment(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().commitmentId == existing().commitmentId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && !(existing().status in ['EXECUTED', 'CANCELLED'])
+          && (
+            (existing().status == 'PENDING'
+              && incoming().status == 'TRIGGERED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'nonce', 'triggeredAtIso', 'triggerTag', 'updatedAt']))
+            || (existing().status == 'PENDING'
+              && incoming().status == 'CANCELLED'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || (existing().status == 'PENDING'
+              && incoming().status == 'EXECUTED'
+              && incoming().actionHook in ['PAUSE_STREAM', 'EMIT_SIGNAL']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'executedAtIso', 'triggerTag', 'updatedAt']))
+            || (existing().status == 'TRIGGERED'
+              && incoming().status == 'EXECUTED'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'nonce', 'executedAtIso', 'prNumber', 'contributorAddress', 'signalMessage', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(commitmentDocId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /eventLogs/{logId} {
+        allow get: if isValidId(logId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(logId)
+          && isValidEventLog(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().id == logId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(logId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /webhookLogs/{logId} {
+        allow get: if isValidId(logId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(logId)
+          && isValidWebhookLog(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().id == logId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(logId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /attestations/{attId} {
+        allow get: if isValidId(attId) && isWorkspaceOwner(workspaceId);
+        allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(attId)
+          && isValidAttestation(incoming())
+          && isWorkspaceOwnerAfter(workspaceId)
+          && incoming().id == attId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(attId) && isWorkspaceOwner(workspaceId);
+      }
+    }
+  }
+}

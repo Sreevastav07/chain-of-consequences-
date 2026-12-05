@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -120,6 +120,36 @@ export function EcosystemGraphView({
   const selectedRepo: RepositoryNode | undefined =
     snapshot.repositories.find((r) => r.id === selectedRepoId) ?? snapshot.repositories[0];
 
+  const triggerRelease = useCallback(
+    (repoId: string) => {
+      void onSimulateRelease(repoId, 'v2.0.0-security');
+    },
+    [onSimulateRelease]
+  );
+
+  const commitmentBuckets = useMemo(() => {
+    const incoming = new Map<string, Commitment[]>();
+    const outgoing = new Map<string, Commitment[]>();
+    const byPair = new Map<string, Commitment[]>();
+
+    for (const c of snapshot.commitments) {
+      const inList = incoming.get(c.targetRepoId) ?? [];
+      inList.push(c);
+      incoming.set(c.targetRepoId, inList);
+
+      const outList = outgoing.get(c.sourceRepoId) ?? [];
+      outList.push(c);
+      outgoing.set(c.sourceRepoId, outList);
+
+      const pairKey = `${c.sourceRepoId}->${c.targetRepoId}`;
+      const pairList = byPair.get(pairKey) ?? [];
+      pairList.push(c);
+      byPair.set(pairKey, pairList);
+    }
+
+    return { incoming, outgoing, byPair };
+  }, [snapshot.commitments]);
+
   const flowNodes: RepositoryFlowNodeType[] = useMemo(() => {
     return snapshot.repositories.map((repo) => ({
       id: repo.id,
@@ -127,21 +157,20 @@ export function EcosystemGraphView({
       position: repo.position,
       data: {
         repo,
-        incomingCommitments: snapshot.commitments.filter((c) => c.targetRepoId === repo.id),
-        outgoingCommitments: snapshot.commitments.filter((c) => c.sourceRepoId === repo.id),
+        incomingCommitments: commitmentBuckets.incoming.get(repo.id) ?? [],
+        outgoingCommitments: commitmentBuckets.outgoing.get(repo.id) ?? [],
         isSelected: selectedRepo?.id === repo.id,
         onApprovePr,
-        onTriggerRelease: (repoId: string) => void onSimulateRelease(repoId, 'v2.0.0-security'),
+        onTriggerRelease: triggerRelease,
         busyCommitmentId,
       },
     }));
-  }, [snapshot, selectedRepo?.id, onApprovePr, onSimulateRelease, busyCommitmentId]);
+  }, [snapshot.repositories, commitmentBuckets, selectedRepo?.id, onApprovePr, triggerRelease, busyCommitmentId]);
 
   const flowEdges: ConsequenceFlowEdgeType[] = useMemo(() => {
     return snapshot.edges.map((edge) => {
-      const linkedCommitments = snapshot.commitments.filter(
-        (c) => c.sourceRepoId === edge.sourceRepoId && c.targetRepoId === edge.targetRepoId
-      );
+      const linkedCommitments =
+        commitmentBuckets.byPair.get(`${edge.sourceRepoId}->${edge.targetRepoId}`) ?? [];
 
       let dominantStatus = linkedCommitments[0]?.status;
       if (linkedCommitments.some((c) => c.status === 'TRIGGERED')) {
@@ -171,7 +200,18 @@ export function EcosystemGraphView({
         },
       };
     });
-  }, [snapshot.edges, snapshot.commitments]);
+  }, [snapshot.edges, commitmentBuckets]);
+
+  useEffect(() => {
+    if (!showAddRepoModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowAddRepoModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddRepoModal]);
 
   const handleNodeClick: NodeMouseHandler<RepositoryFlowNodeType> = (_event, node) => {
     setSelectedRepoId(node.id);
@@ -210,7 +250,10 @@ export function EcosystemGraphView({
   return (
     <div className="flex flex-1 min-h-0 flex-col lg:flex-row bg-white">
       {/* Left Rail: Guided Walkthrough */}
-      <aside className="w-full lg:w-[292px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/80 flex flex-col overflow-y-auto">
+      <aside
+        aria-label="Guided walkthrough"
+        className="w-full lg:w-[292px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/80 flex flex-col overflow-y-auto"
+      >
         <div className="p-4 border-b border-slate-200">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">Guided Walkthrough</h2>
@@ -407,6 +450,7 @@ export function EcosystemGraphView({
 
         <div className="flex-1 relative bg-white">
           <ReactFlow
+            aria-label="TrustChain dependency graph"
             nodes={flowNodes}
             edges={flowEdges}
             nodeTypes={nodeTypes}
@@ -639,23 +683,34 @@ export function EcosystemGraphView({
 
       {/* Add Project Modal */}
       {showAddRepoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-project-modal-title"
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+        >
           <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-slate-900">Add Project to Graph</h3>
+              <h3 id="add-project-modal-title" className="text-base font-semibold text-slate-900">
+                Add Project to Graph
+              </h3>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setShowAddRepoModal(false)}
-                className="text-slate-500 hover:text-slate-900 p-1 cursor-pointer"
+                className="text-slate-500 hover:text-slate-900 p-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 rounded"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <form onSubmit={(e) => void handleCreateRepoSubmit(e)} className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-700 font-medium mb-1">Display Name</label>
+                <label htmlFor="modal-repo-name" className="block text-slate-700 font-medium mb-1">
+                  Display Name
+                </label>
                 <input
+                  id="modal-repo-name"
                   type="text"
                   required
                   value={newDisplayName}
@@ -666,10 +721,11 @@ export function EcosystemGraphView({
               </div>
 
               <div>
-                <label className="block text-slate-700 font-medium mb-1">
+                <label htmlFor="modal-repo-canonical" className="block text-slate-700 font-medium mb-1">
                   GitHub Repository Path
                 </label>
                 <input
+                  id="modal-repo-canonical"
                   type="text"
                   required
                   value={newCanonical}
@@ -681,8 +737,11 @@ export function EcosystemGraphView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">Role</label>
+                  <label htmlFor="modal-repo-role" className="block text-slate-700 font-medium mb-1">
+                    Role
+                  </label>
                   <select
+                    id="modal-repo-role"
                     value={newRole}
                     onChange={(e) => setNewRole(e.target.value as 'UPSTREAM' | 'DOWNSTREAM')}
                     className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -693,8 +752,11 @@ export function EcosystemGraphView({
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">Depends On</label>
+                  <label htmlFor="modal-repo-upstream" className="block text-slate-700 font-medium mb-1">
+                    Depends On
+                  </label>
                   <select
+                    id="modal-repo-upstream"
                     value={newUpstreamId}
                     onChange={(e) => setNewUpstreamId(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"

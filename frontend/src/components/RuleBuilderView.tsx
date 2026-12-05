@@ -10,6 +10,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatUsd } from '../lib/format';
+import {
+  ACTION_LABELS,
+  STATUS_FILTERS,
+  STATUS_LABELS,
+  TRIGGER_LABELS,
+} from '../lib/protocolLabels';
 import type {
   ActionHookType,
   CommitmentStatus,
@@ -34,34 +40,6 @@ interface RuleBuilderViewProps {
   onApprovePr: (commitmentId: number) => Promise<void>;
   onCancelCommitment: (commitmentId: number) => Promise<void>;
 }
-
-const STATUS_FILTERS: Array<'ALL' | CommitmentStatus> = [
-  'ALL',
-  'PENDING',
-  'TRIGGERED',
-  'EXECUTED',
-  'CANCELLED',
-];
-
-const STATUS_LABELS: Record<'ALL' | CommitmentStatus, string> = {
-  ALL: 'All Rules',
-  PENDING: 'Waiting',
-  TRIGGERED: 'Bounty Open',
-  EXECUTED: 'Settled',
-  CANCELLED: 'Cancelled',
-};
-
-const TRIGGER_LABELS: Record<TriggerEventName, string> = {
-  CRITICAL_RELEASE: 'Critical Release',
-  SECURITY_ADVISORY: 'Security Advisory',
-  COMMITMENT_SETTLED: 'Upstream Rule Settled',
-};
-
-const ACTION_LABELS: Record<ActionHookType, string> = {
-  RELEASE_BOUNTY: 'Pay Migration Bounty',
-  PAUSE_STREAM: 'Pause Grant Stream',
-  EMIT_SIGNAL: 'Emit Downstream Alert',
-};
 
 export function RuleBuilderView({
   snapshot,
@@ -89,16 +67,21 @@ export function RuleBuilderView({
   const [statusFilter, setStatusFilter] = useState<'ALL' | CommitmentStatus>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const sourceRepo = snapshot.repositories.find((r) => r.id === sourceRepoId);
-  const targetRepo = snapshot.repositories.find((r) => r.id === targetRepoId);
+  const repositoriesById = useMemo(
+    () => new Map(snapshot.repositories.map((r) => [r.id, r])),
+    [snapshot.repositories]
+  );
+
+  const sourceRepo = repositoriesById.get(sourceRepoId);
+  const targetRepo = repositoriesById.get(targetRepoId);
 
   const filteredCommitments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return snapshot.commitments.filter((c) => {
       if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
       if (!q) return true;
-      const src = snapshot.repositories.find((r) => r.id === c.sourceRepoId);
-      const dst = snapshot.repositories.find((r) => r.id === c.targetRepoId);
+      const src = repositoriesById.get(c.sourceRepoId);
+      const dst = repositoriesById.get(c.targetRepoId);
       return (
         String(c.id).includes(q) ||
         TRIGGER_LABELS[c.triggerEventName].toLowerCase().includes(q) ||
@@ -107,7 +90,7 @@ export function RuleBuilderView({
         (dst?.displayName.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [snapshot.commitments, snapshot.repositories, statusFilter, searchQuery]);
+  }, [snapshot.commitments, repositoriesById, statusFilter, searchQuery]);
 
   const handleSubmitCommitment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,10 +134,11 @@ export function RuleBuilderView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-source-repo" className="block text-slate-700 font-medium mb-1">
                       Upstream Project
                     </label>
                     <select
+                      id="rule-source-repo"
                       value={sourceRepoId}
                       onChange={(e) => setSourceRepoId(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -168,10 +152,11 @@ export function RuleBuilderView({
                   </div>
 
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-event-type" className="block text-slate-700 font-medium mb-1">
                       Event Type
                     </label>
                     <select
+                      id="rule-event-type"
                       value={triggerEventName}
                       onChange={(e) => setTriggerEventName(e.target.value as TriggerEventName)}
                       className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -184,10 +169,11 @@ export function RuleBuilderView({
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">
+                  <label htmlFor="rule-parent-commitment" className="block text-slate-700 font-medium mb-1">
                     Chain After Existing Rule (Optional)
                   </label>
                   <select
+                    id="rule-parent-commitment"
                     value={parentCommitmentId}
                     onChange={(e) => {
                       setParentCommitmentId(e.target.value);
@@ -215,10 +201,11 @@ export function RuleBuilderView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-target-repo" className="block text-slate-700 font-medium mb-1">
                       Downstream Project
                     </label>
                     <select
+                      id="rule-target-repo"
                       value={targetRepoId}
                       onChange={(e) => setTargetRepoId(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -232,10 +219,11 @@ export function RuleBuilderView({
                   </div>
 
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-action-hook" className="block text-slate-700 font-medium mb-1">
                       Automated Action
                     </label>
                     <select
+                      id="rule-action-hook"
                       value={actionHook}
                       onChange={(e) => setActionHook(e.target.value as ActionHookType)}
                       className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -249,14 +237,15 @@ export function RuleBuilderView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-escrow-usd" className="block text-slate-700 font-medium mb-1">
                       Escrow Deposit (USD)
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono">
+                      <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono">
                         $
                       </span>
                       <input
+                        id="rule-escrow-usd"
                         type="number"
                         step="10"
                         min="0"
@@ -269,10 +258,11 @@ export function RuleBuilderView({
                   </div>
 
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-maintainer-wallet" className="block text-slate-700 font-medium mb-1">
                       Maintainer Wallet (Optional)
                     </label>
                     <input
+                      id="rule-maintainer-wallet"
                       type="text"
                       value={authorizedMaintainer}
                       onChange={(e) => setAuthorizedMaintainer(e.target.value)}
@@ -284,10 +274,11 @@ export function RuleBuilderView({
 
                 {actionHook === 'EMIT_SIGNAL' && (
                   <div>
-                    <label className="block text-slate-700 font-medium mb-1">
+                    <label htmlFor="rule-signal-message" className="block text-slate-700 font-medium mb-1">
                       Alert Note (Optional)
                     </label>
                     <input
+                      id="rule-signal-message"
                       type="text"
                       value={signalMessage}
                       onChange={(e) => setSignalMessage(e.target.value)}
@@ -336,6 +327,7 @@ export function RuleBuilderView({
             </p>
             <form onSubmit={(e) => void handleLinkSubmit(e)} className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <select
+                aria-label="Source upstream project"
                 value={linkSourceId}
                 onChange={(e) => setLinkSourceId(e.target.value)}
                 className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -347,6 +339,7 @@ export function RuleBuilderView({
                 ))}
               </select>
               <select
+                aria-label="Target downstream project"
                 value={linkTargetId}
                 onChange={(e) => setLinkTargetId(e.target.value)}
                 className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -362,7 +355,7 @@ export function RuleBuilderView({
                 disabled={busy}
                 className="py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-medium flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <Link2 className="w-3.5 h-3.5 shrink-0" />
+                <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Connect</span>
               </button>
             </form>
@@ -387,9 +380,10 @@ export function RuleBuilderView({
             </div>
 
             <div className="relative w-full sm:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Filter rules by project or rule"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter by project or rule..."
@@ -398,7 +392,11 @@ export function RuleBuilderView({
             </div>
           </div>
 
-          <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Filter rules by status"
+            className="px-5 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5 overflow-x-auto"
+          >
             {STATUS_FILTERS.map((status) => {
               const active = statusFilter === status;
               const activeStyles =
@@ -416,8 +414,10 @@ export function RuleBuilderView({
                 <button
                   key={status}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setStatusFilter(status)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                     active ? activeStyles : 'border border-transparent text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -439,18 +439,18 @@ export function RuleBuilderView({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600 bg-slate-50">
-                    <th className="py-2.5 px-4 font-medium">Rule</th>
-                    <th className="py-2.5 px-4 font-medium">Projects</th>
-                    <th className="py-2.5 px-4 font-medium">Trigger & Action</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Escrow</th>
-                    <th className="py-2.5 px-4 font-medium">Status</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Action</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Rule</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Projects</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Trigger & Action</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium text-right">Escrow</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Status</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredCommitments.map((c) => {
-                    const src = snapshot.repositories.find((r) => r.id === c.sourceRepoId);
-                    const dst = snapshot.repositories.find((r) => r.id === c.targetRepoId);
+                    const src = repositoriesById.get(c.sourceRepoId);
+                    const dst = repositoriesById.get(c.targetRepoId);
                     return (
                       <tr key={c.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 px-4 font-mono tabular-nums text-slate-800">

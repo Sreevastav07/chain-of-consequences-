@@ -55,11 +55,17 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200">
+          <div
+            role="tablist"
+            aria-label="Inspector sections"
+            className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'webhooks'}
               onClick={() => setActiveTab('webhooks')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                 activeTab === 'webhooks'
                   ? 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -69,8 +75,10 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'eip712'}
               onClick={() => setActiveTab('eip712')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                 activeTab === 'eip712'
                   ? 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -80,8 +88,10 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'events'}
               onClick={() => setActiveTab('events')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
                 activeTab === 'events'
                   ? 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -109,8 +119,11 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
               </div>
 
               <div>
-                <label className="block text-slate-700 font-medium mb-1">Event Type</label>
+                <label htmlFor="inspector-event-type" className="block text-slate-700 font-medium mb-1">
+                  Event Type
+                </label>
                 <select
+                  id="inspector-event-type"
                   value={eventType}
                   onChange={(e) => {
                     const next = e.target.value as WebhookEventType;
@@ -130,8 +143,11 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
               </div>
 
               <div>
-                <label className="block text-slate-700 font-medium mb-1">Project</label>
+                <label htmlFor="inspector-repo-id" className="block text-slate-700 font-medium mb-1">
+                  Project
+                </label>
                 <select
+                  id="inspector-repo-id"
                   value={repoId}
                   onChange={(e) => setRepoId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-slate-900 focus:outline-none focus:border-emerald-500"
@@ -146,8 +162,11 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
 
               {eventType === 'pull_request' ? (
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">Pull Request Number</label>
+                  <label htmlFor="inspector-pr-number" className="block text-slate-700 font-medium mb-1">
+                    Pull Request Number
+                  </label>
                   <input
+                    id="inspector-pr-number"
                     type="number"
                     min="1"
                     value={prNumber}
@@ -157,10 +176,11 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
                 </div>
               ) : (
                 <div>
-                  <label className="block text-slate-700 font-medium mb-1">
+                  <label htmlFor="inspector-release-tag" className="block text-slate-700 font-medium mb-1">
                     {eventType === 'security_advisory' ? 'Advisory ID' : 'Release Version Tag'}
                   </label>
                   <input
+                    id="inspector-release-tag"
                     type="text"
                     value={releaseTag}
                     onChange={(e) => setReleaseTag(e.target.value)}
@@ -350,11 +370,11 @@ export function InspectorView({ snapshot, busy, onDispatchWebhook }: InspectorVi
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600 bg-slate-50">
-                    <th className="py-2.5 px-4 font-medium">Block</th>
-                    <th className="py-2.5 px-4 font-medium">Contract</th>
-                    <th className="py-2.5 px-4 font-medium">Event</th>
-                    <th className="py-2.5 px-4 font-medium">Details</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Tx Hash</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Block</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Contract</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Event</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium">Details</th>
+                    <th scope="col" className="py-2.5 px-4 font-medium text-right">Tx Hash</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">

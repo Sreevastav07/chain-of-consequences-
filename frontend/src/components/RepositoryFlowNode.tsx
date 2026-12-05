@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
   AlertTriangle,
@@ -29,7 +30,9 @@ const ACTION_LABELS: Record<ActionHookType, string> = {
   EMIT_SIGNAL: 'Ecosystem Alert',
 };
 
-export function RepositoryFlowNode({ data }: NodeProps<RepositoryFlowNodeType>) {
+export const RepositoryFlowNode = memo(function RepositoryFlowNode({
+  data,
+}: NodeProps<RepositoryFlowNodeType>) {
   const {
     repo,
     incomingCommitments,
@@ -211,4 +214,4 @@ export function RepositoryFlowNode({ data }: NodeProps<RepositoryFlowNodeType>) 
       />
     </div>
   );
-}
+});
